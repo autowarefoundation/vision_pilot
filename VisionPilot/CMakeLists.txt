@@ -114,6 +114,7 @@ add_subdirectory(modules/visualization)
 
 # Tests
 if(BUILD_TESTING)
+    enable_testing()
     add_subdirectory(tests)
 endif()
 

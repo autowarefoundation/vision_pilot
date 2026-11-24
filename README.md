@@ -305,6 +305,16 @@ To build Debian DEB package for VisionPilot with CPU support build VisionPilot w
   cpack -G DEB
 ```
 
+### QNN smoke test
+
+The normal test suite does not require QNN hardware. On a QNN-enabled target,
+provide one EPContext model and run:
+
+```bash
+export VISIONPILOT_QNN_TEST_MODEL=/path/to/model_qnn_ctx.onnx
+ctest --test-dir build -R qnn_session --output-on-failure
+```
+
 </details>
 
 <details>

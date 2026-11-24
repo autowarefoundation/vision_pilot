@@ -42,6 +42,9 @@ namespace visionpilot::engine
             const std::string& model_path,
             const std::string& cache_prefix) const;
 
+        std::unique_ptr<Ort::Session> create_qnn_session(
+            const std::string& model_path) const;
+
         // Env must outlive all sessions created from it.
         // mutable because ORT session creation is logically const on the engine.
         mutable Ort::Env env_;

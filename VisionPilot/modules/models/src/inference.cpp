@@ -77,22 +77,25 @@ namespace visionpilot::models
             return out;
         }
 
-        std::string find_model(const std::string& filename)
+        std::string find_model(
+            const std::string& filename,
+            const std::string& model_dir)
         {
             // Start-up only: called from the InferencePipeline constructor.
-            const std::string local = "modules/models/weights/" + filename; // misra-0-1-1-observed-object
+            const std::string configured =
+                model_dir + "/" + filename; // misra-0-1-1-observed-object
             const std::string system = "/usr/share/visionpilot/modules/models/weights/" + filename; // misra-0-1-1-observed-object
 
-            if (std::filesystem::exists(local)) // misra-21-6-1-startup-alloc
+            if (std::filesystem::exists(configured)) // misra-21-6-1-startup-alloc
             {
-                return local;
+                return configured;
             }
             if (std::filesystem::exists(system)) // misra-21-6-1-startup-alloc
             {
                 return system;
             }
 
-            throw std::runtime_error("Config file not found: " + filename);
+            throw std::runtime_error("Model file not found: " + filename);
         }
     } // namespace
 
@@ -117,9 +120,15 @@ namespace visionpilot::models
 
     InferencePipeline::InferencePipeline(const engine::OnnxEngine& engine, const Config& cfg,
                                          const fusion::Config& fusion_cfg)
-        : auto_drive_(engine, find_model("autodrive_" + cfg.precision + ".onnx"))
-          , auto_steer_(engine, find_model("autosteer_" + cfg.precision + ".onnx"))
-          , auto_speed_(engine, find_model("autospeed_" + cfg.precision + ".onnx"))
+        : auto_drive_(engine, find_model(
+              "autodrive_" + cfg.precision + ".onnx",
+              engine.config().model_dir))
+          , auto_steer_(engine, find_model(
+              "autosteer_" + cfg.precision + ".onnx",
+              engine.config().model_dir))
+          , auto_speed_(engine, find_model(
+              "autospeed_" + cfg.precision + ".onnx",
+              engine.config().model_dir))
     {
         fusion::LongitudinalFusion::Config lc;
         lc.debug = fusion_cfg.debug;
