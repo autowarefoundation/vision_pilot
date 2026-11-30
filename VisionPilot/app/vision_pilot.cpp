@@ -37,7 +37,11 @@
 namespace ve = visionpilot::engine;
 namespace vm = visionpilot::models;
 
+#if ENABLE_ROS2_INTERFACE
+int main(int argc, char** argv)
+#else
 int main()
+#endif
 {
     try
     {
