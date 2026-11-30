@@ -36,7 +36,7 @@
 namespace ve = visionpilot::engine;
 namespace vm = visionpilot::models;
 
-int main(int argc, char** argv)
+int main()
 {
     Config cfg;
     try { cfg = load_vision_pilot_config(); }
@@ -46,43 +46,36 @@ int main(int argc, char** argv)
         return 1;
     }
 
-    // ── CLI flags ─────────────────────────────────────────────────────────────
-    bool debug_viz = false;
-    for (int i = 1; i < argc; ++i)
-    {
-        const std::string arg(argv[i]);
-        if (arg == "--debug-viz") debug_viz = true;
-    }
-
     std::unique_ptr<camera_interface::CameraInterface> camera_interface;
     std::unique_ptr<VehicleInterface> vehicle_interface;
     std::unique_ptr<VisualInterface> visual_interface;
 #if ENABLE_ROS2_INTERFACE
     rclcpp::init(argc, argv);
-    camera_interface = std::make_unique<camera_interface::CameraRos2Interface>(cfg.source.input_camera_topic);
-    vehicle_interface = std::make_unique<::vehicle_interface::VehicleRos2Interface>(cfg.vehicle_speed_topic,
+    camera_interface = std::make_unique<camera_interface::CameraRos2Interface>( // misra-21-6-1-startup-alloc
+        cfg.source.input_camera_topic);
+    vehicle_interface = std::make_unique<::vehicle_interface::VehicleRos2Interface>(
+        cfg.vehicle_speed_topic, // misra-21-6-1-startup-alloc
         cfg.vehicle_steering_topic,
         cfg.vehicle_acceleration_topic);
 #else
     if (cfg.source.mode == SourceMode::Video)
     {
-        // codeql::misra_deviation_begin(misra-7-0-1-make-unique-bool-fwd)
-        camera_interface = std::make_unique<camera_interface::FileInterface>(
-            cfg.source.input_video, cfg.source.video_loop, cfg.source.video_realtime);
-        vehicle_interface = std::make_unique<vehicle_interface::FileInterface>(
-            cfg.source.input_vehicle_speed, cfg.source.video_loop);
-        // codeql::misra_deviation_end(misra-7-0-1-make-unique-bool-fwd)
+        camera_interface = std::make_unique<camera_interface::FileInterface>( // misra-21-6-1-startup-alloc
+            cfg.source.input_video,
+            cfg.source.video_loop, cfg.source.video_realtime); // misra-7-0-1-make-unique-bool-fwd
+        vehicle_interface = std::make_unique<vehicle_interface::FileInterface>( // misra-21-6-1-startup-alloc
+            cfg.source.input_vehicle_speed, cfg.source.video_loop); // misra-7-0-1-make-unique-bool-fwd
     }
     else
     {
-        camera_interface = std::make_unique<camera_interface::V4L2CameraInterface>(
+        camera_interface = std::make_unique<camera_interface::V4L2CameraInterface>( // misra-21-6-1-startup-alloc
             cfg.source.v4l2_device, static_cast<uint32_t>(cfg.source.v4l2_fps));
-        vehicle_interface = std::make_unique<CanInterface>();
+        vehicle_interface = std::make_unique<CanInterface>(); // misra-21-6-1-startup-alloc
     }
 #endif
     if (cfg.webrtc_on)
     {
-        visual_interface = std::make_unique<visualization::WebRTCStreamer>();
+        visual_interface = std::make_unique<visualization::WebRTCStreamer>(); // misra-21-6-1-startup-alloc
         if (!static_cast<visualization::WebRTCStreamer*>(visual_interface.get())->init(
             static_cast<uint16_t>(cfg.webrtc_port)))
         {
@@ -92,17 +85,17 @@ int main(int argc, char** argv)
     }
     else
     {
-        // visual_interface = std::make_unique<visualization::LocalDisplay>(cfg.show_window);
 #if BUILD_TESTING
-        if (debug_viz)
+        if (cfg.debug_on)
         {
-            visual_interface = std::make_unique<visualization::DebugDisplay>(cfg.visualization_on);
+            visual_interface = std::make_unique<visualization::DebugDisplay>(
+                cfg.visualization_on); // misra-21-6-1-startup-alloc
         }
         else
 #endif
         {
-            // codeql::misra_deviation_next_line(misra-7-0-1-make-unique-bool-fwd)
-            visual_interface = std::make_unique<visualization::LocalDisplay>(cfg.visualization_on);
+            visual_interface = std::make_unique<visualization::LocalDisplay>( // misra-21-6-1-startup-alloc
+                cfg.visualization_on); // misra-7-0-1-make-unique-bool-fwd
         }
     }
 
@@ -121,16 +114,18 @@ int main(int argc, char** argv)
     }
 
     // ── Initialize display ────────────────────────────────────────────────────
-    const cv::Size net_size(vm::AutoDrive::NET_W, vm::AutoDrive::NET_H);
-    cv::Mat frame, warped, resized;
+    cv::Mat frame;
+    cv::Mat warped;
+    cv::Mat resized;
     bool h_resized_set = false;
-    cv::Mat H = load_matrix("H.yaml", "H");
+    const cv::Size net_size(vm::AutoDrive::NET_W, vm::AutoDrive::NET_H);
+    cv::Mat H = load_matrix("H.yaml", "H"); // misra-21-6-1-startup-alloc
     while (true)
     {
         frame = camera_interface->get_latest_frame();
         if (frame.empty())
         {
-            if (cfg.source.mode == SourceMode::Video && !cfg.source.video_loop) break;
+            if ((cfg.source.mode == SourceMode::Video) && !cfg.source.video_loop) { break; }
             std::this_thread::sleep_for(std::chrono::milliseconds(5));
             continue;
         }
@@ -150,8 +145,6 @@ int main(int argc, char** argv)
 
         if (const auto r = pipeline.process(warped, resized); r.has_value())
         {
-            // pipeline.latency().print();
-
             const double ego_v = vehicle_interface->read();
             const double cte = static_cast<double>(r->lateral.cte_m);
             const double epsi = static_cast<double>(r->lateral.yaw_rad);
@@ -160,7 +153,7 @@ int main(int argc, char** argv)
             // has_cipo: tracker-based — true only when filter tracks a target
             // closer than D_MAX. cipo_raw_found alone must not gate the planner.
             static constexpr double D_MAX = 150.0;
-            const bool has_cipo = r->cipo.valid && r->cipo.distance_m < D_MAX;
+            const bool has_cipo = r->cipo.valid && (r->cipo.distance_m < D_MAX);
             const double cipo_v = has_cipo ? r->cipo.velocity_ms : cfg.speed_limit;
             const double cipo_dist = static_cast<double>(r->cipo.distance_m);
 

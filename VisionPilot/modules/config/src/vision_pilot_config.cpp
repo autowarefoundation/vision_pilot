@@ -139,6 +139,7 @@ Config load_vision_pilot_config()
     cfg.L = parse_double(optional(kv, "L", ""), "L");
 
     cfg.visualization_on = parse_bool(optional(kv, "visualization_on", "false"), "visualization_on");
+    cfg.debug_on = parse_bool(optional(kv, "debug_on", "false"), "debug_on");
     cfg.webrtc_on = parse_bool(optional(kv, "webrtc_on", "false"), "webrtc_on");
     cfg.webrtc_port =  parse_int(optional(kv, "webrtc_port", "8080"), "webrtc_port");
 

@@ -45,5 +45,13 @@
       <scope>init_gstreamer_once()::once in modules/visualization/src/webrtc_stream.cpp only.</scope>
       <code-identifier>misra-6-7-1-gstreamer-once</code-identifier>
     </deviations-entry>
+    <deviations-entry>
+      <rule-id>RULE-21-6-1</rule-id>
+      <query-id>cpp/misra/dynamic-memory-should-not-be-used</query-id>
+      <justification>DEV-ALLOC-001. Dynamic memory is used only during start-up / initialisation, before the processing loop starts. Each deviated site satisfies all of the following: (1) it is executed once per program run, during initialisation (construction of components, reading configuration and calibration files, parsing command-line arguments); (2) memory is owned by RAII types (std::unique_ptr, std::string, standard containers); no manual new/delete is used (Rule 21.6.2 satisfied); (3) allocation failure throws std::bad_alloc during initialisation, before any frame is processed; (4) no allocation or deallocation by the deviated code takes place in the steady-state processing loop.</justification>
+      <background>Polymorphic components (camera, vehicle and visual interfaces) are selected at runtime from configuration; configuration and calibration APIs (OpenCV cv::FileStorage, load_matrix) take std::string. Alternatives rejected: constructing every component variant statically would open unselected devices (behaviour change); replacing the polymorphic std::unique_ptr members with std::variant or static storage, or changing string parameters to const char* / std::string_view, changes types and public APIs and would only move the allocation into the library call; raw new violates Rule 21.6.2.</background>
+      <scope>Start-up / initialisation code in any module, at sites marked with this code identifier only. Not applicable to code executed in the per-frame processing loop.</scope>
+      <code-identifier>misra-21-6-1-startup-alloc</code-identifier>
+    </deviations-entry>
   </deviations>
 </codingstandards>
