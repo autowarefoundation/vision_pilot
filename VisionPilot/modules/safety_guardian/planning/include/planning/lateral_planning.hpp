@@ -2,6 +2,7 @@
 #define VISIONPILOT_LATERAL_HPP
 
 #include <vector>
+#include <string>
 #include <Eigen/Core>
 
 namespace planning
@@ -9,9 +10,6 @@ namespace planning
     class LateralPlanner
     {
     public:
-        LateralPlanner();
-        ~LateralPlanner();
-
         // Solve the MPC for the steering sequence.
         //
         //   state          = [cte, epsi, kappa_road]   (initial conditions)
@@ -29,6 +27,13 @@ namespace planning
                                              const Eigen::VectorXd& state,
                                              const Eigen::VectorXd& v_schedule,
                                              const Eigen::VectorXd& kappa_schedule);
+
+    private:
+        // Ipopt options for the MPC solve, built once at construction. max_cpu_time: strict 15 ms budget.
+        // codeql::misra_deviation_next_line(misra-21-6-1-startup-alloc)
+        std::string options_{
+            "Integer print_level 0\nSparse true forward\nSparse true reverse\nNumeric max_cpu_time 0.015\n"
+        };
     };
 } // namespace visionpilot::models
 
