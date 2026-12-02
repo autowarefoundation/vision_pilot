@@ -47,7 +47,6 @@ namespace planning
     private:
         double L_; // Front-axle to CoG (m)
 
-        // LongitudinalPlanner::Config cfg_;
         LongitudinalPlanner longitudinal_planner;
         LateralPlanner lateral_planner;
 

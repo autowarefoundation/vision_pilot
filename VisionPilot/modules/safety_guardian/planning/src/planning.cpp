@@ -55,7 +55,7 @@ namespace planning
         {
             double v_plan = ego_v;
             double cipo_plan = cipo_distance;
-            for (std::size_t i = 0U; i < N; i++)
+            for (std::size_t i = 0U; i < N; i++) // misra-9-5-1-size-t-counter
             {
                 v_schedule[static_cast<Eigen::Index>(i)] = v_plan;
                 double a_plan = longitudinal_planner.compute_acceleration(kappa, v_plan, has_cipo, cipo_v, cipo_plan);
@@ -79,7 +79,7 @@ namespace planning
             const double c3 = dkappa_ds / 6.0;
             double x = 0.0; // Spatial distance along path-tangent (meters)
 
-            for (std::size_t i = 0U; i < N; i++)
+            for (std::size_t i = 0U; i < N; i++) // misra-9-5-1-size-t-counter
             {
                 double yp = c1 + 2.0 * c2 * x + 3.0 * c3 * x * x; // Spatial slope y'(x)
                 double ypp = 2.0 * c2 + 6.0 * c3 * x; // Spatial curvature y''(x)

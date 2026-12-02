@@ -1,57 +1,162 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <codingstandards>
-  <deviations>
-    <deviations-entry>
-      <rule-id>RULE-7-0-1</rule-id>
-      <query-id>cpp/misra/no-conversion-from-bool</query-id>
-      <justification>Tool false positive. The reported "conversion from 'bool' to 'bool &amp;'" is the binding of a bool lvalue to the forwarding-reference parameter (Args&amp;&amp;) of std::make_unique. Reference binding is not a conversion (C++ [dcl.init.ref]); the value is forwarded unchanged to a bool constructor parameter. No integral or arithmetic use of bool occurs. Avoiding std::make_unique would require raw new (Rule 21.6.2).</justification>
-      <code-identifier>misra-7-0-1-make-unique-bool-fwd</code-identifier>
-    </deviations-entry>
-    <deviations-entry>
-      <rule-id>RULE-6-7-1</rule-id>
-      <query-id>cpp/misra/local-variable-static-storage-duration</query-id>
-      <justification>DEV-LOG-001. The process-wide logger Logger::instance()::s_instance is a function-local static so that it is created on first use, also when used during static initialisation of other translation units (no initialisation-order dependency); its initialisation is thread-safe ([stmt.dcl]/4); and it is destroyed, after flushing, at normal program exit.</justification>
-      <background>Alternatives rejected: a namespace-scope or static-member object violates Rule 6.7.2 and has unspecified cross-TU initialisation order; allocating it with new violates Rule 21.6.1/21.6.2 and is never flushed at exit.</background>
-      <scope>Logger::instance()::s_instance in modules/logging/src/logger.cpp only.</scope>
-      <code-identifier>misra-6-7-1-logger-instance</code-identifier>
-    </deviations-entry>
-    <deviations-entry>
-      <rule-id>RULE-4-1-3</rule-id>
-      <query-id>cpp/misra/signed-integer-overflow</query-id>
-      <justification>Tool false positive. In chw_imagenet() and chw_01(), c * NET_H * NET_W is evaluated with c bounded by the loop condition c &lt; 3 and NET_H, NET_W constexpr (AutoDrive::NET_H, AutoDrive::NET_W). The maximum value is 2 * NET_H * NET_W (2 * 512 * 1024 = 1 048 576), far below INT_MAX. CodeQL does not propagate the loop bound.</justification>
-      <scope>modules/models/src/inference.cpp, channel offset c * NET_H * NET_W in the CHW conversion loops only.</scope>
-      <code-identifier>misra-4-1-3-chw-loop-bound</code-identifier>
-    </deviations-entry>
-    <deviations-entry>
-      <rule-id>RULE-4-1-3</rule-id>
-      <query-id>cpp/misra/signed-integer-overflow</query-id>
-      <justification>Tool false positive. C - 4 is evaluated only after the guard if (C &lt;= 4) return, so C is in [5, INT64_MAX] and C - 4 is in [1, INT64_MAX - 4]; the int64_t subtraction cannot overflow or underflow.</justification>
-      <scope>modules/models/src/auto_speed.cpp, num_classes = C - 4 only.</scope>
-      <code-identifier>misra-4-1-3-autospeed-class-count</code-identifier>
-    </deviations-entry>
-    <deviations-entry>
-      <rule-id>RULE-4-1-3</rule-id>
-      <query-id>cpp/misra/signed-integer-overflow</query-id>
-      <justification>The AutoSpeed output tensor has shape [1, C, N] (channel-major); element (k, n) is at data[k * N + n] with 0 &lt;= k &lt; C and 0 &lt;= n &lt; N. Every index is at most C * N - 1, the element count of the tensor allocated by ONNX Runtime, so it is representable in int64_t. 4 + c is at most C - 1 because c &lt; num_classes = C - 4. (AutoSpeed: C = 8, N = 10752, maximum index 86015.)</justification>
-      <background>CodeQL cannot bound the runtime tensor dimensions C and N. The bound relies on ONNX Runtime returning a shape consistent with the allocated tensor data.</background>
-      <scope>modules/models/src/auto_speed.cpp, tensor index expressions k * N + n and (4 + c) * N + n in the decode loop only.</scope>
-      <code-identifier>misra-4-1-3-autospeed-tensor-index</code-identifier>
-    </deviations-entry>
-    <deviations-entry>
-      <rule-id>RULE-6-7-1</rule-id>
-      <query-id>cpp/misra/local-variable-static-storage-duration</query-id>
-      <justification>init_gstreamer_once()::once is a function-local std::once_flag that guards the process-wide gst_init() call. It must have static storage duration so that it is shared by all WebRTCStreamer instances and threads and outlives every call. std::once_flag has a constexpr constructor (constant initialisation, no cross-TU initialisation-order dependency), and std::call_once makes the one-time initialisation thread-safe. Function-local scope limits its visibility to this function.</justification>
-      <background>Alternatives rejected: a namespace-scope or static-member flag violates Rule 6.7.2 and widens visibility; a per-instance flag would call gst_init() once per streamer instead of once per process; relying on gst_init() being safe to call repeatedly would change the logic and depend on GStreamer internals.</background>
-      <scope>init_gstreamer_once()::once in modules/visualization/src/webrtc_stream.cpp only.</scope>
-      <code-identifier>misra-6-7-1-gstreamer-once</code-identifier>
-    </deviations-entry>
-    <deviations-entry>
-      <rule-id>RULE-21-6-1</rule-id>
-      <query-id>cpp/misra/dynamic-memory-should-not-be-used</query-id>
-      <justification>DEV-ALLOC-001. Dynamic memory is used only during start-up / initialisation, before the processing loop starts. Each deviated site satisfies all of the following: (1) it is executed once per program run, during initialisation (construction of components, reading configuration and calibration files, parsing command-line arguments); (2) memory is owned by RAII types (std::unique_ptr, std::string, standard containers); no manual new/delete is used (Rule 21.6.2 satisfied); (3) allocation failure throws std::bad_alloc during initialisation, before any frame is processed; (4) no allocation or deallocation by the deviated code takes place in the steady-state processing loop.</justification>
-      <background>Polymorphic components (camera, vehicle and visual interfaces) are selected at runtime from configuration; configuration and calibration APIs (OpenCV cv::FileStorage, load_matrix) take std::string. Alternatives rejected: constructing every component variant statically would open unselected devices (behaviour change); replacing the polymorphic std::unique_ptr members with std::variant or static storage, or changing string parameters to const char* / std::string_view, changes types and public APIs and would only move the allocation into the library call; raw new violates Rule 21.6.2.</background>
-      <scope>Start-up / initialisation code in any module, at sites marked with this code identifier only. Not applicable to code executed in the per-frame processing loop.</scope>
-      <code-identifier>misra-21-6-1-startup-alloc</code-identifier>
-    </deviations-entry>
-  </deviations>
+    <deviations>
+        <deviations-entry>
+            <rule-id>RULE-7-0-1</rule-id>
+            <query-id>cpp/misra/no-conversion-from-bool</query-id>
+            <justification>Tool false positive. The reported "conversion from 'bool' to 'bool &amp;'" is the binding of
+                a bool lvalue to the forwarding-reference parameter (Args&amp;&amp;) of std::make_unique. Reference
+                binding is not a conversion (C++ [dcl.init.ref]); the value is forwarded unchanged to a bool constructor
+                parameter. No integral or arithmetic use of bool occurs. Avoiding std::make_unique would require raw new
+                (Rule 21.6.2).
+            </justification>
+            <code-identifier>misra-7-0-1-make-unique-bool-fwd</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-6-7-1</rule-id>
+            <query-id>cpp/misra/local-variable-static-storage-duration</query-id>
+            <justification>DEV-LOG-001. The process-wide logger Logger::instance()::s_instance is a function-local
+                static so that it is created on first use, also when used during static initialisation of other
+                translation units (no initialisation-order dependency); its initialisation is thread-safe
+                ([stmt.dcl]/4); and it is destroyed, after flushing, at normal program exit.
+            </justification>
+            <background>Alternatives rejected: a namespace-scope or static-member object violates Rule 6.7.2 and has
+                unspecified cross-TU initialisation order; allocating it with new violates Rule 21.6.1/21.6.2 and is
+                never flushed at exit.
+            </background>
+            <scope>Logger::instance()::s_instance in modules/logging/src/logger.cpp only.</scope>
+            <code-identifier>misra-6-7-1-logger-instance</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-4-1-3</rule-id>
+            <query-id>cpp/misra/signed-integer-overflow</query-id>
+            <justification>Tool false positive. In chw_imagenet() and chw_01(), c * NET_H * NET_W is evaluated with c
+                bounded by the loop condition c &lt; 3 and NET_H, NET_W constexpr (AutoDrive::NET_H, AutoDrive::NET_W).
+                The maximum value is 2 * NET_H * NET_W (2 * 512 * 1024 = 1 048 576), far below INT_MAX. CodeQL does not
+                propagate the loop bound.
+            </justification>
+            <scope>modules/models/src/inference.cpp, channel offset c * NET_H * NET_W in the CHW conversion loops
+                only.
+            </scope>
+            <code-identifier>misra-4-1-3-chw-loop-bound</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-4-1-3</rule-id>
+            <query-id>cpp/misra/signed-integer-overflow</query-id>
+            <justification>Tool false positive. C - 4 is evaluated only after the guard if (C &lt;= 4) return, so C is
+                in [5, INT64_MAX] and C - 4 is in [1, INT64_MAX - 4]; the int64_t subtraction cannot overflow or
+                underflow.
+            </justification>
+            <scope>modules/models/src/auto_speed.cpp, num_classes = C - 4 only.</scope>
+            <code-identifier>misra-4-1-3-autospeed-class-count</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-4-1-3</rule-id>
+            <query-id>cpp/misra/signed-integer-overflow</query-id>
+            <justification>The AutoSpeed output tensor has shape [1, C, N] (channel-major); element (k, n) is at data[k
+                * N + n] with 0 &lt;= k &lt; C and 0 &lt;= n &lt; N. Every index is at most C * N - 1, the element count
+                of the tensor allocated by ONNX Runtime, so it is representable in int64_t. 4 + c is at most C - 1
+                because c &lt; num_classes = C - 4. (AutoSpeed: C = 8, N = 10752, maximum index 86015.)
+            </justification>
+            <background>CodeQL cannot bound the runtime tensor dimensions C and N. The bound relies on ONNX Runtime
+                returning a shape consistent with the allocated tensor data.
+            </background>
+            <scope>modules/models/src/auto_speed.cpp, tensor index expressions k * N + n and (4 + c) * N + n in the
+                decode loop only.
+            </scope>
+            <code-identifier>misra-4-1-3-autospeed-tensor-index</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-6-7-1</rule-id>
+            <query-id>cpp/misra/local-variable-static-storage-duration</query-id>
+            <justification>init_gstreamer_once()::once is a function-local std::once_flag that guards the process-wide
+                gst_init() call. It must have static storage duration so that it is shared by all WebRTCStreamer
+                instances and threads and outlives every call. std::once_flag has a constexpr constructor (constant
+                initialisation, no cross-TU initialisation-order dependency), and std::call_once makes the one-time
+                initialisation thread-safe. Function-local scope limits its visibility to this function.
+            </justification>
+            <background>Alternatives rejected: a namespace-scope or static-member flag violates Rule 6.7.2 and widens
+                visibility; a per-instance flag would call gst_init() once per streamer instead of once per process;
+                relying on gst_init() being safe to call repeatedly would change the logic and depend on GStreamer
+                internals.
+            </background>
+            <scope>init_gstreamer_once()::once in modules/visualization/src/webrtc_stream.cpp only.</scope>
+            <code-identifier>misra-6-7-1-gstreamer-once</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-21-6-1</rule-id>
+            <query-id>cpp/misra/dynamic-memory-should-not-be-used</query-id>
+            <justification>DEV-ALLOC-001. Dynamic memory is used only during start-up / initialisation, before the
+                processing loop starts. Each deviated site satisfies all of the following: (1) it is executed once per
+                program run, during initialisation (construction of components, reading configuration and calibration
+                files, parsing command-line arguments); (2) memory is owned by RAII types (std::unique_ptr, std::string,
+                standard containers); no manual new/delete is used (Rule 21.6.2 satisfied); (3) allocation failure
+                throws std::bad_alloc during initialisation, before any frame is processed; (4) no allocation or
+                deallocation by the deviated code takes place in the steady-state processing loop.
+            </justification>
+            <background>Polymorphic components (camera, vehicle and visual interfaces) are selected at runtime from
+                configuration; configuration and calibration APIs (OpenCV cv::FileStorage, load_matrix) take
+                std::string. Alternatives rejected: constructing every component variant statically would open
+                unselected devices (behaviour change); replacing the polymorphic std::unique_ptr members with
+                std::variant or static storage, or changing string parameters to const char* / std::string_view, changes
+                types and public APIs and would only move the allocation into the library call; raw new violates Rule
+                21.6.2.
+            </background>
+            <scope>Start-up / initialisation code in any module, at sites marked with this code identifier only. Not
+                applicable to code executed in the per-frame processing loop.
+            </scope>
+            <code-identifier>misra-21-6-1-startup-alloc</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-9-5-1</rule-id>
+            <query-id>cpp/misra/legacy-for-statements-should-be-simple</query-id>
+            <justification>Tool false positive. The loop counter is declared as std::size_t, which is an alias of an
+                unsigned integer type ([support.types.layout]) and therefore an integer type as required by Rule 9.5.1.
+                The loops otherwise satisfy the rule: a single counter is initialised in the init-statement, compared
+                against a loop-invariant bound in the condition, incremented by ++ only, and not modified in the loop
+                body. The query does not resolve the std::size_t typedef to its underlying integer type.
+            </justification>
+            <scope>for loops with a std::size_t counter in modules/safety_guardian/planning/src/lateral_planning.cpp and
+                planning.cpp only.
+            </scope>
+            <code-identifier>misra-9-5-1-size-t-counter</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-8-20-1</rule-id>
+            <query-id>cpp/misra/unsigned-operation-with-constant-operands-wraps</query-id>
+            <justification>Tool false positive for bounded offset indexing. Applies only to an unsigned addition offset
+                + i (or i + offset) where all of the following hold: (1) the operator is + (no -, * or compound
+                arithmetic); (2) offset is a constant expression (constexpr variable or literal); (3) i is the loop
+                counter of the enclosing for loop, is not modified in the loop body, and is bounded by a loop condition
+                i &lt; B (or i &lt;= B) where B is a constant expression; (4) the maximum value offset + B (respectively
+                offset + B - 1 for &lt;) is less than or equal to the size of the indexed container or array, and
+                therefore far below the maximum value of the unsigned type, so the addition cannot wrap. CodeQL does not
+                propagate the loop bound to the addition. The reviewer verifies conditions (1)-(4) for each site before
+                marking it.
+            </justification>
+            <background>Alternatives rejected: rewriting each loop to iterate directly over the offset range removes the
+                addition but changes the loop bounds and the meaning of the counter (control-flow change); adding a
+                runtime check would add an unreachable branch. Additions that do not satisfy all conditions (for example
+                a subtraction such as s - 1U, a runtime-sized offset, or a counter bounded by a runtime value) are not
+                covered and require a separate deviation or a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-8-20-1-offset-index</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-0-2</rule-id>
+            <query-id>cpp/misra/invariant-condition</query-id>
+            <justification>Tool false positive for for-loop conditions. Applies only to the condition i &lt; B (or
+                i &lt;= B) of a for loop where all of the following hold: (1) i is the loop counter declared in the
+                init-statement and is not modified in the loop body; (2) i is incremented by ++ in the increment
+                expression; (3) B is a constant expression greater than the initial value of i. The condition is
+                therefore true on the first iteration and false when i reaches B, so both the true and the false paths
+                are feasible on every execution of the loop. CodeQL evaluates the condition using the initial value of
+                the counter and reports it as invariant. The reviewer verifies conditions (1)-(3) for each site before
+                marking it.
+            </justification>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-0-2-loop-condition</code-identifier>
+        </deviations-entry>
+    </deviations>
 </codingstandards>
