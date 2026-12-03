@@ -1,9 +1,11 @@
-#pragma once
+#ifndef VISIONPILOT_LONGITUDINAL_FUSION_HPP
+#define VISIONPILOT_LONGITUDINAL_FUSION_HPP
 
 #include <models/auto_drive.hpp>
 #include <models/auto_speed.hpp>
 #include <opencv2/core.hpp>
 
+#include <cstdint>
 #include <random>
 #include <vector>
 
@@ -35,7 +37,7 @@ struct CIPOFusionEstimate {
 class LongitudinalFusion {
 public:
     struct Config {
-        int   n_particles          = 500;
+        std::int32_t n_particles          = 500;
         float d_max_m              = 150.f;
         float dt_s                 = 0.10f;   // nominal dt; overridden per-call
         // Keep small (MRPT uses 0.03 m). Large values cause particle drift → bad velocity.
@@ -63,17 +65,29 @@ public:
         float dt_s = 0.f);
 
     void reset();
-    const Config& config() const { return cfg_; }
+    const Config& config() const& { return cfg_; }
+    const Config& config() const&& = delete;  // no reference into a temporary
 
     // Override the internal H matrix used to project AutoSpeed bboxes to world
     // space.  Call once when AutoSpeed runs on a non-BEV image.
     void set_H(const cv::Mat& H) { H_ = H.clone(); }
 
 private:
-    struct Particle { float distance_m, velocity_ms, log_w; };
-    struct Meas     { float distance_m = 0.f; float stddev_m = 15.f; bool valid = false; };
+    struct Particle {
+        float distance_m;
+        float velocity_ms;
+        float log_w;
+    };
+    struct Meas {
+        float distance_m = 0.f;
+        float stddev_m = 15.f;
+        bool  valid = false;
+    };
 
-    struct CIPOSelection { Meas meas; bool cut_in = false; };
+    struct CIPOSelection {
+        Meas meas;
+        bool cut_in = false;
+    };
     CIPOSelection select_cipo(const std::vector<models::Detection>& dets) const;
     static float project_dist(const cv::Mat& H, float ux, float uy);
 
@@ -98,3 +112,5 @@ private:
 };
 
 }  // namespace visionpilot::fusion
+
+#endif // VISIONPILOT_LONGITUDINAL_FUSION_HPP
