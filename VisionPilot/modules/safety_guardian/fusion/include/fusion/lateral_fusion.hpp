@@ -94,7 +94,6 @@ public:
         // majority agreement and keeps bad fits from passing.
         float ransac_thresh_m        = 0.20f;   // lateral inlier tolerance [m]
         std::int32_t ransac_iters           = 80;      // more iterations → better coverage in occlusion
-        std::int32_t ransac_min_pts         = 5;       // min projected points to attempt fit
 
         // curvature_raw × scale → physical κ [1/m] (CURV_SCALE = 0.21 in training).
         float ad_curvature_scale     = 0.21f;
