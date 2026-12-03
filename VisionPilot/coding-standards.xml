@@ -158,5 +158,79 @@
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-0-0-2-loop-condition</code-identifier>
         </deviations-entry>
+        <deviations-entry>
+            <rule-id>DIR-0-3-1</rule-id>
+            <query-id>cpp/misra/possible-misuse-of-nan-floating-point-value</query-id>
+            <justification>Tool false positive for NaN values that cannot occur. Applies only where the reviewer has
+                verified all of the following for the NaN source reported by CodeQL (e.g. 0/0, inf - inf, 0 * inf,
+                inf / inf, sqrt or log of a negative value): (1) the operation that would produce NaN is identified;
+                (2) at least one operand is proven to exclude the NaN-producing value by one of: (a) a guard in the
+                same function that dominates the operation, (b) a class invariant enforced in the constructor (throws
+                if violated) on a private member that is not modified after construction, (c) a constant expression
+                or fixed constant default, or (d) a range check on the input at the module interface that rejects
+                invalid values before the operation is reached; (3) none of the operands can be NaN on entry, by the
+                same means (a)-(d); (4) a comment at the deviated site names the NaN source and which of (a)-(d)
+                excludes it. CodeQL's range analysis is per function and does not use constructor invariants,
+                interface checks, or guards in other functions.
+            </justification>
+            <background>Alternatives rejected: adding a local NaN check or std::isnan guard at the comparison adds an
+                unreachable branch (Rule 0.0.1 / 0.0.2); clamping operands changes the computed value (logic change).
+                Not covered: sites where NaN can actually occur and is tolerated or handled at runtime (for example a
+                comparison whose false result is relied upon). Those require a code fix or a separate deviation.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only. If an invariant used under (2) or (3)
+                is removed or weakened, every site that depends on it must be reviewed again.
+            </scope>
+            <code-identifier>misra-dir-0-3-1-nan</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-1-1</rule-id>
+            <query-id>cpp/misra/unnecessary-write-to-local-object</query-id>
+            <justification>Tool false positive for a local object whose written value is observed. Applies only where
+                the reviewer has verified all of the following: (1) the reported write is the initialisation
+                (declaration) of a local object, of any type; (2) on every path after the initialisation, the value
+                is read before any further write to the whole object, by use in an expression (e.g. a comparison),
+                by a member function call that depends on the object's current state (e.g. push_back, insert, size),
+                or by being returned, passed as an argument, or used in an initialiser (including a braced
+                initialiser in a return statement); (3) the object is not assigned as a whole before that read.
+                The written value is therefore observed. The query does not treat member function calls through the
+                implicit object argument, or return / braced-initialiser uses, as observing the value.
+            </justification>
+            <background>Alternatives rejected: a local object cannot be declared without being initialised; changing
+                the initialiser (e.g. {} or a constructor with arguments) is still a write to the same object;
+                removing the local object and inlining the expression changes evaluation order or duplicates calls
+                (logic change), and building the object in a single expression changes types or allocation
+                behaviour. Not covered: writes that really are overwritten or never read; those require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-1-1-observed-object</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-21-6-1</rule-id>
+            <query-id>cpp/misra/dynamic-memory-should-not-be-used</query-id>
+            <justification>DEV-ALLOC-002. Dynamic memory is used in the cyclic (per-frame) processing path. Applies
+                only where the reviewer has verified all of the following for the marked site: (1) memory is owned by
+                RAII types only (standard containers, std::string); no manual new/delete is used (Rule 21.6.2
+                satisfied); (2) the size of every allocation is bounded by a compile-time constant (e.g. a horizon
+                length or a fixed maximum count), so memory use cannot grow from cycle to cycle; (3) the memory is
+                released before the end of the same cycle or handed over to an object that is, so the cycle leaves no
+                net allocation; (4) allocation failure throws std::bad_alloc, which propagates to a handler that stops
+                processing in a defined way; (5) a comment at the site, or this record's background, names the
+                constant bound under (2).
+            </justification>
+            <background>Rationale: with bounded, same-size allocations that are released every cycle, the heap returns
+                to the same state at the end of each cycle, so memory use is bounded and fragmentation does not
+                accumulate. Alternatives rejected: replacing the containers with fixed-capacity types changes public
+                API types used across modules; where the code path also calls a library that allocates internally
+                (e.g. the CppAD/Ipopt MPC solver), removing the marked allocations would not make the cycle heap-free.
+                Not covered: allocations whose size depends on runtime data without a constant upper bound, memory kept
+                across cycles (growing caches, containers that are never cleared), and manual new/delete. Those require a
+                code fix or a separate deviation.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only. Not a substitute for
+                misra-21-6-1-startup-alloc (DEV-ALLOC-001), which covers start-up allocation.
+            </scope>
+            <code-identifier>misra-21-6-1-cycle-alloc</code-identifier>
+        </deviations-entry>
     </deviations>
 </codingstandards>
