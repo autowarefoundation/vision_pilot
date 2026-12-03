@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
@@ -135,12 +136,12 @@ CIPOFusionEstimate LongitudinalFusion::update(
     const auto N = particles_.size();
     float mean_d = 0.f;
     float mean_v = 0.f;
-    for (std::size_t i = 0; i < N; ++i) {
+    for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         mean_d += w[i] * particles_[i].distance_m;
         mean_v += w[i] * particles_[i].velocity_ms;
     }
     float var_d = 0.f;
-    for (std::size_t i = 0; i < N; ++i) {
+    for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         const float dd = particles_[i].distance_m - mean_d;
         var_d += w[i] * dd * dd;
     }
@@ -287,19 +288,14 @@ std::vector<float> LongitudinalFusion::linear_weights() const
 
     std::vector<float> w(N);
     float sum = 0.f;
-    for (std::size_t i = 0; i < N; ++i) {
+    for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         w[i] = std::exp(particles_[i].log_w - max_lw);
         sum  += w[i];
     }
     if (sum < 1e-12f) {
-        const float w0 = 1.f / static_cast<float>(N);
-        for (auto& wi : w) {
-            wi = w0;
-        }
+        std::fill(w.begin(), w.end(), 1.f / static_cast<float>(N));
     } else {
-        for (auto& wi : w) {
-            wi /= sum;
-        }
+        static_cast<void>(std::transform(w.begin(), w.end(), w.begin(), [sum](float wi) { return wi / sum; }));
     }
     return w;
 }
@@ -323,17 +319,14 @@ void LongitudinalFusion::resample()
 
     const auto w = linear_weights();
     std::vector<float> cs(N);
-    cs[0] = w[0];
-    for (std::size_t i = 1U; i < N; ++i) {
-        cs[i] = cs[i - 1U] + w[i];
-    }
+    static_cast<void>(std::partial_sum(w.begin(), w.end(), cs.begin()));
 
     std::vector<Particle> np;
     np.reserve(N);
     std::uniform_real_distribution<float> u(0.f, 1.f / static_cast<float>(N));
     const float u0 = u(rng_);
     std::size_t j = 0U;
-    for (std::size_t i = 0U; i < N; ++i) {
+    for (std::size_t i = 0U; i < N; ++i) { // misra-9-5-1-size-t-counter
         const float thr = u0 + (static_cast<float>(i) / static_cast<float>(N));
         while (((j + 1U) < N) && (cs[j] < thr)) {
             ++j;
