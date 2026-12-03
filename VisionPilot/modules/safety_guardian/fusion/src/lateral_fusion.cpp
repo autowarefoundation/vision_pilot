@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <numeric>
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
@@ -112,7 +113,7 @@ LateralFusionEstimate LateralFusion::update(
         float mean_cte_dot = 0.f;
         float mean_yaw = 0.f;
         float mean_yaw_dot = 0.f;
-        for (std::size_t i = 0; i < cy_.size(); ++i) {
+        for (std::size_t i = 0; i < cy_.size(); ++i) { // misra-9-5-1-size-t-counter
             mean_cte     += w[i] * cy_[i].cte;
             mean_cte_dot += w[i] * cy_[i].cte_dot;
             mean_yaw     += w[i] * cy_[i].yaw;
@@ -120,7 +121,7 @@ LateralFusionEstimate LateralFusion::update(
         }
         float var_cte = 0.f;
         float var_yaw = 0.f;
-        for (std::size_t i = 0; i < cy_.size(); ++i) {
+        for (std::size_t i = 0; i < cy_.size(); ++i) { // misra-9-5-1-size-t-counter
             const float dc = cy_[i].cte - mean_cte;
             const float dy = cy_[i].yaw - mean_yaw;
             var_cte += w[i] * dc * dc;
@@ -138,11 +139,11 @@ LateralFusionEstimate LateralFusion::update(
     if (k_init_ && !k_.empty()) {
         const auto w = linear_weights(k_);
         float mean_k = 0.f;
-        for (std::size_t i = 0; i < k_.size(); ++i) {
+        for (std::size_t i = 0; i < k_.size(); ++i) { // misra-9-5-1-size-t-counter
             mean_k += w[i] * k_[i].curv;
         }
         float var_k = 0.f;
-        for (std::size_t i = 0; i < k_.size(); ++i) {
+        for (std::size_t i = 0; i < k_.size(); ++i) { // misra-9-5-1-size-t-counter
             const float dk = k_[i].curv - mean_k;
             var_k += w[i] * dk * dk;
         }
@@ -197,7 +198,8 @@ LateralFusion::project_waypoints(const models::AutoSteerOutput& steer) const
     std::vector<WorldPt> out;
     out.reserve(N_WP);
 
-    for (std::size_t i = 0U; i < N_WP; ++i) {
+    // codeql::misra_deviation_next_line(misra-0-0-2-loop-condition)
+    for (std::size_t i = 0U; i < N_WP; ++i) { // misra-9-5-1-size-t-counter
         // N_WP is a fixed 64, so the row step never divides by zero.
         const float v_px = (static_cast<float>(i) * (NET_H - 1.f)) / static_cast<float>(N_WP - 1U);
 
@@ -477,19 +479,14 @@ std::vector<float> LateralFusion::linear_weights(const std::vector<P>& ps) const
 
     std::vector<float> w(N);
     float sum = 0.f;
-    for (std::size_t i = 0; i < N; ++i) {
+    for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         w[i] = std::exp(ps[i].log_w - max_lw);
         sum  += w[i];
     }
     if (sum < 1e-12f) {
-        const float w0 = 1.f / static_cast<float>(N);
-        for (auto& wi : w) {
-            wi = w0;
-        }
+        std::fill(w.begin(), w.end(), 1.f / static_cast<float>(N));
     } else {
-        for (auto& wi : w) {
-            wi /= sum;
-        }
+        static_cast<void>(std::transform(w.begin(), w.end(), w.begin(), [sum](float wi) { return wi / sum; }));
     }
     return w;
 }
@@ -503,17 +500,14 @@ void LateralFusion::systematic_resample(std::vector<P>& particles)
 
     const auto w = linear_weights(particles);
     std::vector<float> cs(N);
-    cs[0] = w[0];
-    for (std::size_t i = 1U; i < N; ++i) {
-        cs[i] = cs[i - 1U] + w[i];
-    }
+    static_cast<void>(std::partial_sum(w.begin(), w.end(), cs.begin()));
 
     std::vector<P> np;
     np.reserve(N);
     std::uniform_real_distribution<float> u(0.f, 1.f / static_cast<float>(N));
     const float u0 = u(rng_);
     std::size_t j = 0U;
-    for (std::size_t i = 0U; i < N; ++i) {
+    for (std::size_t i = 0U; i < N; ++i) { // misra-9-5-1-size-t-counter
         const float thr = u0 + (static_cast<float>(i) / static_cast<float>(N));
         while (((j + 1U) < N) && (cs[j] < thr)) {
             ++j;
