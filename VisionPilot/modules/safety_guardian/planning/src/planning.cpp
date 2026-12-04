@@ -35,7 +35,7 @@ namespace planning
 
         // Compute spatial derivative d(kappa)/ds using vehicle displacement between loop cycles
         double dkappa_ds = 0.0;
-        if (has_prev_kappa_ && (KAPPA_RATE_GAIN > 0.0))
+        if (has_prev_kappa_)
         {
             // Cycle displacement along path: ds_cycle = v * dt
             const double ds_cycle = std::max(1e-3, ego_v * dt);
