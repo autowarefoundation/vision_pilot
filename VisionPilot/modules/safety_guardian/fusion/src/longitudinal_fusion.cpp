@@ -1,10 +1,11 @@
 #include <fusion/longitudinal_fusion.hpp>
+#include "fusion_format.hpp"
 #include <logging/logger.hpp>
 
 #include <algorithm>
 #include <cmath>
-#include <cstdio>
-#include <fstream>
+#include <numeric>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 
@@ -18,10 +19,11 @@ LongitudinalFusion::LongitudinalFusion()
 
 LongitudinalFusion::LongitudinalFusion(Config cfg)
     : cfg_(cfg)
-    , rng_(std::random_device{}())
+    , rng_(static_cast<std::mt19937::result_type>(std::random_device{}()))
 {
-    if (cfg_.n_particles < 10)
+    if (cfg_.n_particles < 10) {
         throw std::invalid_argument("LongitudinalFusion: n_particles must be >= 10");
+    }
     particles_.reserve(static_cast<std::size_t>(cfg_.n_particles));
 }
 
@@ -57,7 +59,7 @@ CIPOFusionEstimate LongitudinalFusion::update(
     static constexpr float CIPO_PROB_MIN = 0.40f;  // below this → AD doesn't confirm CIPO
 
     const bool ad_cipo_confirmed = autodrive.valid &&
-                                   autodrive.flag_prob >= CIPO_PROB_MIN;
+                                   (autodrive.flag_prob >= CIPO_PROB_MIN);
     const bool autospeed_cipo_confirmed = cipo_raw.valid;
 
     // If neither network confirms a CIPO target, report max distance and
@@ -65,7 +67,7 @@ CIPOFusionEstimate LongitudinalFusion::update(
     if (!ad_cipo_confirmed && !autospeed_cipo_confirmed) {
         if (initialised_) {
             logging::info("[Fusion] No CIPO confirmed (AD={:.0}%  AS=none) — reset to {:.0} m",
-                    autodrive.valid ? autodrive.flag_prob * 100.f : 0.f, D_MAX);
+                    autodrive.valid ? (autodrive.flag_prob * 100.f) : 0.f, D_MAX);
             reset();
         }
         est.valid      = true;
@@ -78,7 +80,7 @@ CIPOFusionEstimate LongitudinalFusion::update(
         ad_meas.distance_m = D_MAX * (1.f - autodrive.dist_normalized);
         const float p      = std::clamp(autodrive.flag_prob, 0.f, 1.f);
         ad_meas.stddev_m   = cfg_.autodrive_noise_min_m +
-                             (cfg_.autodrive_noise_m - cfg_.autodrive_noise_min_m) * (1.f - p);
+                             ((cfg_.autodrive_noise_m - cfg_.autodrive_noise_min_m) * (1.f - p));
         ad_meas.valid      = true;
     }
 
@@ -98,39 +100,48 @@ CIPOFusionEstimate LongitudinalFusion::update(
         predict(dt);
 
         float cloud_mean = 0.f;
-        for (const auto& p : particles_) cloud_mean += p.distance_m;
-        cloud_mean /= static_cast<float>(particles_.size());
+        for (const auto& p : particles_) {
+            cloud_mean += p.distance_m;
+        }
+        if (!particles_.empty()) {
+            cloud_mean /= static_cast<float>(particles_.size());
+        }
 
         const float gate = cfg_.reset_gate_m;
 
         if (cipo_raw.valid &&
-            std::abs(cipo_raw.distance_m - cloud_mean) > gate) {
+            (std::abs(cipo_raw.distance_m - cloud_mean) > gate)) {
             logging::info("[Fusion] Target change — reinit {:.1}→{:.1} m (CIPO)  gate={:.1}",
                     cloud_mean, cipo_raw.distance_m, gate);
             init_from(cipo_raw.distance_m, cfg_.cipo_noise_m);
         } else if (ad_meas.valid &&
-                   (ad_meas.distance_m - cloud_mean) > gate) {
+                   ((ad_meas.distance_m - cloud_mean) > gate)) {
             logging::info("[Fusion] Cut-out — reinit {:.1}→{:.1} m (AD)  gate={:.1}",
                     cloud_mean, ad_meas.distance_m, gate);
             init_from(ad_meas.distance_m, ad_meas.stddev_m);
+        } else {
+            // Same target: the weight update below refines the cloud.
         }
     }
 
     weight_update(ad_meas, cipo_raw);
-    if (effective_n() < 0.5f * static_cast<float>(cfg_.n_particles)) resample();
+    if (effective_n() < (0.5f * static_cast<float>(cfg_.n_particles))) {
+        resample();
+    }
 
     // ── Step 5: Posterior mean — weighted particle average (MRPT getMean style) ─
     // Both distance and velocity come directly from the particle ensemble.
     // No EMA, no finite difference, no deadband needed.
     const auto w = linear_weights();
     const auto N = particles_.size();
-    float mean_d = 0.f, mean_v = 0.f;
-    for (std::size_t i = 0; i < N; ++i) {
+    float mean_d = 0.f;
+    float mean_v = 0.f;
+    for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         mean_d += w[i] * particles_[i].distance_m;
         mean_v += w[i] * particles_[i].velocity_ms;
     }
     float var_d = 0.f;
-    for (std::size_t i = 0; i < N; ++i) {
+    for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         const float dd = particles_[i].distance_m - mean_d;
         var_d += w[i] * dd * dd;
     }
@@ -142,25 +153,26 @@ CIPOFusionEstimate LongitudinalFusion::update(
 
     // ── Step 7: Debug log ─────────────────────────────────────────────────────
     if (cfg_.debug) {
-        char ad_buf[48], cr_buf[32];
-        if (ad_meas.valid)
-            logging::info(ad_buf, sizeof(ad_buf), "{:.1} m (p={:.0}% σ={:.1}m)",
-                          ad_meas.distance_m,
-                          autodrive.valid ? autodrive.flag_prob * 100.f : 0.f,
-                          ad_meas.stddev_m);
-        else
-            logging::info(ad_buf, sizeof(ad_buf), "(p={:.0}% < {:.0}%)",
-                          autodrive.valid ? autodrive.flag_prob * 100.f : 0.f,
-                          CIPO_PROB_MIN * 100.f);
-        if (cipo_raw.valid)
-            logging::info(cr_buf, sizeof(cr_buf), "{:.1} m", cipo_raw.distance_m);
-        else
-            logging::info(cr_buf, sizeof(cr_buf), "(none)");
-
-        logging::info("[Fusion] AD={} | CIPO={}{} | Fused={:.1} m  v={:.2} m/s  ±{:.1} m",
-                ad_buf, cr_buf,
-                est.cut_in_detected ? " [CUT-IN]" : "",
-                est.distance_m, est.velocity_ms, est.distance_stddev_m);
+        using detail::fmt_fixed;
+        const float ad_pct = autodrive.valid ? (autodrive.flag_prob * 100.f) : 0.f;
+        std::ostringstream os;
+        os << "[Fusion] AD=";
+        if (ad_meas.valid) {
+            os << fmt_fixed(ad_meas.distance_m, 1) << " m (p=" << fmt_fixed(ad_pct, 0)
+               << "% σ=" << fmt_fixed(ad_meas.stddev_m, 1) << "m)";
+        } else {
+            os << "(p=" << fmt_fixed(ad_pct, 0) << "% < " << fmt_fixed(CIPO_PROB_MIN * 100.f, 0) << "%)";
+        }
+        os << " | CIPO=";
+        if (cipo_raw.valid) {
+            os << fmt_fixed(cipo_raw.distance_m, 1) << " m";
+        } else {
+            os << "(none)";
+        }
+        os << (est.cut_in_detected ? " [CUT-IN]" : "")
+           << " | Fused=" << fmt_fixed(est.distance_m, 1) << " m  v=" << fmt_fixed(est.velocity_ms, 2)
+           << " m/s  ±" << fmt_fixed(est.distance_stddev_m, 1) << " m";
+        logging::info("{}", os.str());
     }
 
     return est;
@@ -170,9 +182,10 @@ CIPOFusionEstimate LongitudinalFusion::update(
 
 float LongitudinalFusion::project_dist(const cv::Mat& H, float ux, float uy)
 {
-    std::vector<cv::Point2f> src = {cv::Point2f(ux, uy)}, dst;
+    std::vector<cv::Point2f> src = {cv::Point2f(ux, uy)};
+    std::vector<cv::Point2f> dst;
     cv::perspectiveTransform(src, dst, H);
-    return std::sqrt(dst[0].x * dst[0].x + dst[0].y * dst[0].y);
+    return std::sqrt((dst[0].x * dst[0].x) + (dst[0].y * dst[0].y));
 }
 
 // Find the closest Level 1 and closest Level 2 detection.
@@ -187,15 +200,21 @@ LongitudinalFusion::select_cipo(const std::vector<models::Detection>& dets) cons
     float best_l2 = std::numeric_limits<float>::max();
 
     for (const auto& d : dets) {
-        if (d.class_id != 1 && d.class_id != 2) continue;
+        if ((d.class_id != 1) && (d.class_id != 2)) {
+            continue;
+        }
         const float cx   = (d.x1 + d.x2) * 0.5f;
         const float dist = project_dist(H_, cx, d.y2);
         if (cfg_.debug) {
             logging::info("[CIPO-DBG] cls={}  bbox=({:.0},{:.0},{:.0},{:.0})  bottom-center=({:.0},{:.0}) → {:.1} m",
                     d.class_id, d.x1, d.y1, d.x2, d.y2, cx, d.y2, dist);
         }
-        if (d.class_id == 1 && dist < best_l1) best_l1 = dist;
-        if (d.class_id == 2 && dist < best_l2) best_l2 = dist;
+        if ((d.class_id == 1) && (dist < best_l1)) {
+            best_l1 = dist;
+        }
+        if ((d.class_id == 2) && (dist < best_l2)) {
+            best_l2 = dist;
+        }
     }
 
     CIPOSelection sel;
@@ -204,13 +223,15 @@ LongitudinalFusion::select_cipo(const std::vector<models::Detection>& dets) cons
     const bool have_l1 = best_l1 < std::numeric_limits<float>::max();
     const bool have_l2 = best_l2 < std::numeric_limits<float>::max();
 
-    if (have_l2 && have_l1 && best_l2 < best_l1) {
+    if (have_l2 && have_l1 && (best_l2 < best_l1)) {
         sel.meas.distance_m = best_l2;
         sel.meas.valid      = true;
         sel.cut_in          = true;
     } else if (have_l1) {
         sel.meas.distance_m = best_l1;
         sel.meas.valid      = true;
+    } else {
+        // No CIPO box: sel.meas stays invalid.
     }
     return sel;
 }
@@ -234,7 +255,7 @@ void LongitudinalFusion::predict(float dt_s)
     std::normal_distribution<float> nd(0.f, cfg_.process_noise_dist_m);
     std::normal_distribution<float> nv(0.f, cfg_.process_noise_vel_ms);
     for (auto& p : particles_) {
-        p.distance_m  = std::clamp(p.distance_m + p.velocity_ms * dt_s + nd(rng_), 0.f, cfg_.d_max_m);
+        p.distance_m  = std::clamp(p.distance_m + (p.velocity_ms * dt_s) + nd(rng_), 0.f, cfg_.d_max_m);
         p.velocity_ms = p.velocity_ms + nv(rng_);
     }
 }
@@ -248,8 +269,12 @@ float LongitudinalFusion::gaussian_loglik(float z, float mean, float sigma)
 void LongitudinalFusion::weight_update(const Meas& ad, const Meas& cipo_raw)
 {
     for (auto& p : particles_) {
-        if (ad.valid)       p.log_w += gaussian_loglik(ad.distance_m,       p.distance_m, ad.stddev_m);
-        if (cipo_raw.valid) p.log_w += gaussian_loglik(cipo_raw.distance_m, p.distance_m, cipo_raw.stddev_m);
+        if (ad.valid) {
+            p.log_w += gaussian_loglik(ad.distance_m, p.distance_m, ad.stddev_m);
+        }
+        if (cipo_raw.valid) {
+            p.log_w += gaussian_loglik(cipo_raw.distance_m, p.distance_m, cipo_raw.stddev_m);
+        }
     }
 }
 
@@ -257,19 +282,20 @@ std::vector<float> LongitudinalFusion::linear_weights() const
 {
     const std::size_t N = particles_.size();
     float max_lw = particles_[0].log_w;
-    for (const auto& p : particles_) max_lw = std::max(max_lw, p.log_w);
+    for (const auto& p : particles_) {
+        max_lw = std::max(max_lw, p.log_w);
+    }
 
     std::vector<float> w(N);
     float sum = 0.f;
-    for (std::size_t i = 0; i < N; ++i) {
+    for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         w[i] = std::exp(particles_[i].log_w - max_lw);
         sum  += w[i];
     }
     if (sum < 1e-12f) {
-        const float w0 = 1.f / static_cast<float>(N);
-        for (auto& wi : w) wi = w0;
+        std::fill(w.begin(), w.end(), 1.f / static_cast<float>(N));
     } else {
-        for (auto& wi : w) wi /= sum;
+        static_cast<void>(std::transform(w.begin(), w.end(), w.begin(), [sum](float wi) { return wi / sum; }));
     }
     return w;
 }
@@ -278,33 +304,34 @@ float LongitudinalFusion::effective_n() const
 {
     const auto w = linear_weights();
     float ss = 0.f;
-    for (auto wi : w) ss += wi * wi;
+    for (auto wi : w) {
+        ss += wi * wi;
+    }
     return 1.f / (ss + 1e-12f);
 }
 
 void LongitudinalFusion::resample()
 {
-    const int N = static_cast<int>(particles_.size());
-    if (N == 0) return;
+    const std::size_t N = particles_.size();
+    if (N == 0U) {
+        return;
+    }
 
     const auto w = linear_weights();
-    std::vector<float> cs(static_cast<std::size_t>(N));
-    cs[0] = w[0];
-    for (int i = 1; i < N; ++i)
-        cs[static_cast<std::size_t>(i)] =
-            cs[static_cast<std::size_t>(i-1)] + w[static_cast<std::size_t>(i)];
+    std::vector<float> cs(N);
+    static_cast<void>(std::partial_sum(w.begin(), w.end(), cs.begin()));
 
     std::vector<Particle> np;
-    np.reserve(static_cast<std::size_t>(N));
+    np.reserve(N);
     std::uniform_real_distribution<float> u(0.f, 1.f / static_cast<float>(N));
     const float u0 = u(rng_);
-    int j = 0;
-    for (int i = 0; i < N; ++i) {
-        const float thr = u0 + static_cast<float>(i) / static_cast<float>(N);
-        while (j < N-1 && cs[static_cast<std::size_t>(j)] < thr) ++j;
-        np.push_back({particles_[static_cast<std::size_t>(j)].distance_m,
-                      particles_[static_cast<std::size_t>(j)].velocity_ms,
-                      0.f});
+    std::size_t j = 0U;
+    for (std::size_t i = 0U; i < N; ++i) { // misra-9-5-1-size-t-counter
+        const float thr = u0 + (static_cast<float>(i) / static_cast<float>(N));
+        while (((j + 1U) < N) && (cs[j] < thr)) {
+            ++j;
+        }
+        np.push_back({particles_[j].distance_m, particles_[j].velocity_ms, 0.f});
     }
     particles_ = std::move(np);
 }
