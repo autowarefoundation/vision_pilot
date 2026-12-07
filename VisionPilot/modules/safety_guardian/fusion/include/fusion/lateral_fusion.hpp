@@ -147,7 +147,13 @@ private:
     };
 
     std::vector<WorldPt> project_waypoints(const models::AutoSteerOutput& steer) const;
+    PathParams           fit_path(const models::AutoSteerOutput& steer, std::int32_t& n_points) const;
     PathParams           fit_ransac(const std::vector<WorldPt>& pts) const;
+    void                 ransac_search(const std::vector<WorldPt>& pts, std::vector<WorldPt>& sample,
+                                       std::vector<WorldPt>& inl, std::vector<WorldPt>& best_inl) const;
+    // Step 6 of update(): posterior mean / stddev written into est.
+    void                 cy_posterior(LateralFusionEstimate& est) const;
+    void                 k_posterior(LateralFusionEstimate& est) const;
     static PathParams    fit_quadratic(const std::vector<WorldPt>& pts,
                                        float curv_x_min_m, float curv_x_max_m);
     static float         eval_quad(float a, float b, float c, float x);
@@ -193,6 +199,7 @@ private:
 
     template<typename P>
     void systematic_resample(std::vector<P>& particles);
+    static std::size_t next_resample_index(const std::vector<float>& cs, std::size_t j, float thr);
 
     Config cfg_;
 
