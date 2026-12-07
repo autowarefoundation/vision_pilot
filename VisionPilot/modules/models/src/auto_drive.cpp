@@ -40,7 +40,7 @@ namespace visionpilot::models
         }
 
         logging::info("[AutoDrive] Ready — {} inputs, {} outputs | "
-               "frame [1, 3, {}, {}]", n_in, n_out, NET_H, NET_W);
+               "frame [1, 3, {}, {}]", n_in, n_out, static_cast<int>(NET_H), static_cast<int>(NET_W));
     }
 
     AutoDriveOutput AutoDrive::infer(float* prev_chw, float* curr_chw)
@@ -58,16 +58,24 @@ namespace visionpilot::models
                 frame_shape_.data(), frame_shape_.size()),
         };
 
-        std::vector<Ort::Value> results;
+        constexpr std::size_t N_OUTPUTS = 3U;
+        if (out_names_.size() < N_OUTPUTS)
+        {
+            logging::info("[AutoDrive] Expected 3 outputs, got {}", out_names_.size());
+            return out;
+        }
+
+        // One Ort::Value per output, in a fixed-size array (N_OUTPUTS); ORT allocates the tensors.
+        std::array<Ort::Value, N_OUTPUTS> results{Ort::Value{nullptr}, Ort::Value{nullptr}, Ort::Value{nullptr}};
         try
         {
             Ort::RunOptions run_options;
             static_cast<void>(run_options.AddConfigEntry(kOrtRunOptionsConfigEnableMemoryArenaShrinkage,
                                                          arena_shrink_.c_str()));
-            results = session_->Run(
+            session_->Run(
                 run_options,
                 in_names_.data(), inputs.data(), inputs.size(),
-                out_names_.data(), out_names_.size());
+                out_names_.data(), results.data(), results.size());
         }
         catch (const Ort::Exception& e)
         {
@@ -75,15 +83,10 @@ namespace visionpilot::models
             return out;
         }
 
-        if (results.size() < 3)
-        {
-            logging::info("[AutoDrive] Expected 3 outputs, got {}", results.size());
-            return out;
-        }
-
         out.dist_normalized = results[0].GetTensorData<float>()[0];
         out.curvature_raw = results[1].GetTensorData<float>()[0];
-        out.flag_prob = 1.f / (1.f + std::exp(-results[2].GetTensorData<float>()[0]));
+        // Logistic sigmoid as 0.5 * (1 + tanh(x / 2)): same function, bounded, no division.
+        out.flag_prob = 0.5f * (1.f + std::tanh(0.5f * results[2].GetTensorData<float>()[0]));
         out.valid = true;
         return out;
     }
