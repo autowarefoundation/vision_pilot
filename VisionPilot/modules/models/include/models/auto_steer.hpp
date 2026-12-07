@@ -34,9 +34,9 @@ namespace visionpilot::models
     class AutoSteer
     {
     public:
-        static constexpr int NET_H = 512;
-        static constexpr int NET_W = 1024;
-        static constexpr int CHW_SIZE = 3 * NET_H * NET_W;
+        static constexpr std::int32_t NET_H = 512;
+        static constexpr std::int32_t NET_W = 1024;
+        static constexpr std::int32_t CHW_SIZE = 3 * NET_H * NET_W;
 
         AutoSteer(const engine::OnnxEngine& engine, const std::string& model_path);
 
