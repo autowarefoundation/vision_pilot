@@ -8,7 +8,7 @@ int main(const int argc, const char *argv[]) {
     cv::Mat warped_image;
     cv::Mat resized_image;
     const auto size = cv::Size(1024, 512);
-    ImagePreprocessor image_preprocessor;
+    image_preprocessing::ImagePreprocessor image_preprocessor;
 
     if (argc < 2) {
         std::cerr << "Usage: test <image_path>" << std::endl;
