@@ -35,9 +35,9 @@ namespace visionpilot::models
     class AutoDrive
     {
     public:
-        static constexpr int NET_H = 512;
-        static constexpr int NET_W = 1024;
-        static constexpr int CHW_SIZE = 3 * NET_H * NET_W;
+        static constexpr std::int32_t NET_H = 512;
+        static constexpr std::int32_t NET_W = 1024;
+        static constexpr std::int32_t CHW_SIZE = 3 * NET_H * NET_W;
 
         // engine  — shared OnnxEngine, must outlive this object
         // model_path — path to the AutoDrive .onnx file
