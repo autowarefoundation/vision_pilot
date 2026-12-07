@@ -19,10 +19,12 @@ LateralFusion::LateralFusion()
 
 LateralFusion::LateralFusion(Config cfg)
     : cfg_(cfg)
-    , rng_(static_cast<std::mt19937::result_type>(std::random_device{}()))
+    , rng_(static_cast<std::mt19937::result_type>(std::random_device{}())) // misra-21-6-1-startup-alloc
+// Member containers are constructed here, once at start-up.
+// codeql::misra_deviation_next_line(misra-21-6-1-startup-alloc)
 {
-    if (cfg_.n_particles < 10)
-        throw std::invalid_argument("LateralFusion: n_particles must be >= 10");
+    if ((cfg_.n_particles < 10) || (cfg_.n_particles > MAX_PARTICLES))
+        throw std::invalid_argument("LateralFusion: n_particles must be in [10, MAX_PARTICLES]");
     cy_.reserve(static_cast<std::size_t>(cfg_.n_particles));
     k_.reserve(static_cast<std::size_t>(cfg_.n_particles));
 }
@@ -46,7 +48,7 @@ LateralFusionEstimate LateralFusion::update(
     // ── Step 2: project AutoSteer waypoints → world points ───────────────────
     PathParams path;
     if (steer.valid) {
-        const auto pts = project_waypoints(steer);
+        const auto pts = project_waypoints(steer); // misra-0-1-1-observed-object
         est.path_points = static_cast<std::int32_t>(pts.size());
         if (!pts.empty())
             path = fit_ransac(pts);
@@ -108,7 +110,7 @@ LateralFusionEstimate LateralFusion::update(
 
     // ── Step 6: Extract posterior means ──────────────────────────────────────
     if (cy_init_ && !cy_.empty()) {
-        const auto w = linear_weights(cy_);
+        const auto w = linear_weights(cy_); // misra-0-1-1-observed-object
         float mean_cte = 0.f;
         float mean_cte_dot = 0.f;
         float mean_yaw = 0.f;
@@ -137,7 +139,7 @@ LateralFusionEstimate LateralFusion::update(
     }
 
     if (k_init_ && !k_.empty()) {
-        const auto w = linear_weights(k_);
+        const auto w = linear_weights(k_); // misra-0-1-1-observed-object
         float mean_k = 0.f;
         for (std::size_t i = 0; i < k_.size(); ++i) { // misra-9-5-1-size-t-counter
             mean_k += w[i] * k_[i].curv;
@@ -195,7 +197,8 @@ LateralFusion::project_waypoints(const models::AutoSteerOutput& steer) const
     static constexpr float NET_W = 1024.f;
     static constexpr float NET_H = 512.f;
 
-    std::vector<WorldPt> out;
+    // Holds at most N_WP (64) points; released by the caller in the same frame.
+    std::vector<WorldPt> out; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
     out.reserve(N_WP);
 
     // codeql::misra_deviation_next_line(misra-0-0-2-loop-condition)
@@ -206,7 +209,7 @@ LateralFusion::project_waypoints(const models::AutoSteerOutput& steer) const
         if (steer.h_vector[i] < 0.5f) continue;
 
         const float u_px = steer.xp[i] * NET_W;
-        const std::pair<float, float> world = project_world(H_, u_px, v_px);
+        const std::pair<float, float> world = project_world(H_, u_px, v_px); // misra-0-1-1-observed-object
         const float xw = world.first;
         const float yw = world.second;
         // Keep points in a sensible forward range for the polynomial fit
@@ -220,8 +223,9 @@ LateralFusion::project_waypoints(const models::AutoSteerOutput& steer) const
 std::pair<float, float>
 LateralFusion::project_world(const cv::Mat& H, float u, float v)
 {
-    std::vector<cv::Point2f> src = {cv::Point2f(u, v)};
-    std::vector<cv::Point2f> dst;
+    // Single-point buffers for cv::perspectiveTransform.
+    std::vector<cv::Point2f> src = {cv::Point2f(u, v)}; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
+    std::vector<cv::Point2f> dst; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
     cv::perspectiveTransform(src, dst, H);
     return {dst[0].x, dst[0].y};
 }
@@ -236,12 +240,10 @@ LateralFusion::fit_ransac(const std::vector<WorldPt>& pts) const
 {
     if (static_cast<std::int32_t>(pts.size()) < 3) return {};
 
-    PathParams best;
-    best.inliers = 0;
-    std::vector<WorldPt> best_inliers_pts;
-
+    std::int32_t best_inliers = 0;
     // Fallback: all points
-    best_inliers_pts = pts;
+    // Point buffers in this function hold at most pts.size() <= N_WP (64) points.
+    std::vector<WorldPt> best_inliers_pts = pts; // misra-21-6-1-cycle-alloc
 
     if (static_cast<std::int32_t>(pts.size()) > 3) {
         // pts.size() > 3 here, so size() - 1 cannot wrap.
@@ -250,24 +252,24 @@ LateralFusion::fit_ransac(const std::vector<WorldPt>& pts) const
         for (std::int32_t iter = 0; iter < cfg_.ransac_iters; ++iter) {
             // Sample 3 distinct points
             const std::size_t ia = pick(const_cast<std::mt19937&>(rng_));
-            std::size_t ib = ia;
-            std::size_t ic = ia;
+            std::size_t ib = ia; // misra-0-1-1-observed-object
+            std::size_t ic = ia; // misra-0-1-1-observed-object
             do { ib = pick(const_cast<std::mt19937&>(rng_)); } while (ib == ia);
             do { ic = pick(const_cast<std::mt19937&>(rng_)); } while ((ic == ia) || (ic == ib));
 
-            const std::vector<WorldPt> sample = {pts[ia], pts[ib], pts[ic]};
+            const std::vector<WorldPt> sample = {pts[ia], pts[ib], pts[ic]}; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
             const PathParams model = fit_quadratic(sample, cfg_.curv_x_min_m, cfg_.curv_x_max_m);
             if (!model.valid) continue;
 
             // Count inliers
-            std::vector<WorldPt> inl;
+            std::vector<WorldPt> inl; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
             for (const auto& p : pts) {
                 const float y_pred = eval_quad(model.a, model.b, model.c, p.x);
                 if (std::abs(y_pred - p.y) < cfg_.ransac_thresh_m)
                     inl.push_back(p);
             }
-            if (static_cast<std::int32_t>(inl.size()) > best.inliers) {
-                best.inliers     = static_cast<std::int32_t>(inl.size());
+            if (static_cast<std::int32_t>(inl.size()) > best_inliers) {
+                best_inliers     = static_cast<std::int32_t>(inl.size());
                 best_inliers_pts = inl;
             }
         }
@@ -300,7 +302,8 @@ float LateralFusion::sample_path_curvature(const std::vector<WorldPt>& pts,
 {
     if (x_min_m > x_max_m) std::swap(x_min_m, x_max_m);
 
-    std::vector<float> kappas;
+    // At most pts.size() <= N_WP (64) values.
+    std::vector<float> kappas; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
     kappas.reserve(pts.size());
     for (const auto& p : pts) {
         if ((p.x < x_min_m) || (p.x > x_max_m)) continue;
@@ -311,7 +314,7 @@ float LateralFusion::sample_path_curvature(const std::vector<WorldPt>& pts,
         return curvature_at_x(a, b, x_min_m);
 
     const auto mid = kappas.begin()
-                   + static_cast<std::vector<float>::difference_type>(kappas.size() / 2U);
+                   + static_cast<std::vector<float>::difference_type>(kappas.size() / 2U); // misra-0-1-1-observed-object
     std::nth_element(kappas.begin(), mid, kappas.end());
     return *mid;
 }
@@ -337,7 +340,7 @@ LateralFusion::fit_quadratic(const std::vector<WorldPt>& pts,
     cv::Mat sol;
     if (!cv::solve(A, B, sol, cv::DECOMP_SVD)) return {};
 
-    PathParams p;
+    PathParams p; // misra-0-1-1-observed-object
     p.valid = true;
     p.a = sol.at<float>(0);
     p.b = sol.at<float>(1);
@@ -373,10 +376,10 @@ void LateralFusion::cy_init(float cte, float yaw)
 {
     const std::int32_t N = cfg_.n_particles;
     cy_.resize(static_cast<std::size_t>(N));
-    std::normal_distribution<float> nc(cte, cfg_.meas_noise_cte_m);
-    std::normal_distribution<float> ny(yaw, cfg_.meas_noise_yaw_rad);
-    std::normal_distribution<float> ncd(0.f, cfg_.proc_noise_cte_rate_mps);
-    std::normal_distribution<float> nyd(0.f, cfg_.proc_noise_yaw_rate_rps);
+    std::normal_distribution<float> nc(cte, cfg_.meas_noise_cte_m); // misra-0-1-1-observed-object
+    std::normal_distribution<float> ny(yaw, cfg_.meas_noise_yaw_rad); // misra-0-1-1-observed-object
+    std::normal_distribution<float> ncd(0.f, cfg_.proc_noise_cte_rate_mps); // misra-0-1-1-observed-object
+    std::normal_distribution<float> nyd(0.f, cfg_.proc_noise_yaw_rate_rps); // misra-0-1-1-observed-object
     for (auto& p : cy_) {
         p.cte = nc(rng_); p.cte_dot = ncd(rng_);
         p.yaw = ny(rng_); p.yaw_dot = nyd(rng_);
@@ -388,10 +391,10 @@ void LateralFusion::cy_init(float cte, float yaw)
 void LateralFusion::cy_predict(float dt)
 {
     const float s = std::sqrt(dt / cfg_.dt_s);
-    std::normal_distribution<float> nc(0.f, cfg_.proc_noise_cte_m * s);
-    std::normal_distribution<float> ncd(0.f, cfg_.proc_noise_cte_rate_mps * s);
-    std::normal_distribution<float> ny(0.f, cfg_.proc_noise_yaw_rad * s);
-    std::normal_distribution<float> nyd(0.f, cfg_.proc_noise_yaw_rate_rps * s);
+    std::normal_distribution<float> nc(0.f, cfg_.proc_noise_cte_m * s); // misra-0-1-1-observed-object
+    std::normal_distribution<float> ncd(0.f, cfg_.proc_noise_cte_rate_mps * s); // misra-0-1-1-observed-object
+    std::normal_distribution<float> ny(0.f, cfg_.proc_noise_yaw_rad * s); // misra-0-1-1-observed-object
+    std::normal_distribution<float> nyd(0.f, cfg_.proc_noise_yaw_rate_rps * s); // misra-0-1-1-observed-object
     for (auto& p : cy_) {
         p.cte     += (p.cte_dot * dt) + nc(rng_);
         p.cte_dot += ncd(rng_);
@@ -411,8 +414,8 @@ void LateralFusion::cy_update(float meas_cte, float noise_cte,
 
 float LateralFusion::cy_eff_n() const
 {
-    const auto w = linear_weights(cy_);
-    float ss = 0.f;
+    const auto w = linear_weights(cy_); // misra-0-1-1-observed-object
+    float ss = 0.f; // misra-0-1-1-observed-object
     for (auto wi : w) {
         ss += wi * wi;
     }
@@ -427,14 +430,14 @@ void LateralFusion::k_init(float curv)
 {
     const std::int32_t N = cfg_.n_particles;
     k_.resize(static_cast<std::size_t>(N));
-    std::normal_distribution<float> nd(curv, cfg_.meas_noise_curv_path);
+    std::normal_distribution<float> nd(curv, cfg_.meas_noise_curv_path); // misra-0-1-1-observed-object
     for (auto& p : k_) { p.curv = nd(rng_); p.log_w = 0.f; }
     k_init_ = true;
 }
 
 void LateralFusion::k_predict(float dt)
 {
-    std::normal_distribution<float> nd(0.f, cfg_.proc_noise_curv * std::sqrt(dt / cfg_.dt_s));
+    std::normal_distribution<float> nd(0.f, cfg_.proc_noise_curv * std::sqrt(dt / cfg_.dt_s)); // misra-0-1-1-observed-object
     for (auto& p : k_) {
         p.curv += nd(rng_);
     }
@@ -449,8 +452,8 @@ void LateralFusion::k_update(float meas, float noise)
 
 float LateralFusion::k_eff_n() const
 {
-    const auto w = linear_weights(k_);
-    float ss = 0.f;
+    const auto w = linear_weights(k_); // misra-0-1-1-observed-object
+    float ss = 0.f; // misra-0-1-1-observed-object
     for (auto wi : w) {
         ss += wi * wi;
     }
@@ -477,7 +480,8 @@ std::vector<float> LateralFusion::linear_weights(const std::vector<P>& ps) const
         max_lw = std::max(max_lw, p.log_w);
     }
 
-    std::vector<float> w(N);
+    // N = particle count <= MAX_PARTICLES (checked in the constructor).
+    std::vector<float> w(N); // misra-21-6-1-cycle-alloc
     float sum = 0.f;
     for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         w[i] = std::exp(ps[i].log_w - max_lw);
@@ -498,11 +502,12 @@ void LateralFusion::systematic_resample(std::vector<P>& particles)
     const std::size_t N = particles.size();
     if (N == 0U) return;
 
-    const auto w = linear_weights(particles);
-    std::vector<float> cs(N);
+    const auto w = linear_weights(particles); // misra-0-1-1-observed-object
+    // Resampling buffers hold N <= MAX_PARTICLES elements (checked in the constructor).
+    std::vector<float> cs(N); // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
     static_cast<void>(std::partial_sum(w.begin(), w.end(), cs.begin()));
 
-    std::vector<P> np;
+    std::vector<P> np; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
     np.reserve(N);
     std::uniform_real_distribution<float> u(0.f, 1.f / static_cast<float>(N));
     const float u0 = u(rng_);
@@ -510,7 +515,7 @@ void LateralFusion::systematic_resample(std::vector<P>& particles)
     for (std::size_t i = 0U; i < N; ++i) { // misra-9-5-1-size-t-counter
         const float thr = u0 + (static_cast<float>(i) / static_cast<float>(N));
         while (((j + 1U) < N) && (cs[j] < thr)) {
-            ++j;
+            ++j; // misra-8-20-1-size-bounded-increment
         }
         P pnew = particles[j];
         pnew.log_w = 0.f;
