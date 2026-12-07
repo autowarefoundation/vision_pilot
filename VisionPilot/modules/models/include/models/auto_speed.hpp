@@ -4,6 +4,7 @@
 #include <engine/onnx_engine.hpp>
 #include <onnxruntime_cxx_api.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -19,7 +20,7 @@ namespace visionpilot::models
         float x1 = 0.f, y1 = 0.f; // top-left
         float x2 = 0.f, y2 = 0.f; // bottom-right
         float score = 0.f;
-        int class_id = 0;
+        std::int32_t class_id = 0;
     };
 
     struct AutoSpeedOutput
@@ -48,7 +49,7 @@ namespace visionpilot::models
         static constexpr int NET_W = 1024;
         static constexpr int CHW_SIZE = 3 * NET_H * NET_W;
 
-        AutoSpeed(engine::OnnxEngine& engine, const std::string& model_path);
+        AutoSpeed(const engine::OnnxEngine& engine, const std::string& model_path);
 
         // image_chw  : float32 CHW buffer, CHW_SIZE elements, RGB [0, 1]
         // conf_thres : sigmoid class probability threshold
