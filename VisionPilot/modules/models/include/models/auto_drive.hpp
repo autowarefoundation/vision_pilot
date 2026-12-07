@@ -4,6 +4,7 @@
 #include <engine/onnx_engine.hpp>
 #include <onnxruntime_cxx_api.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -40,7 +41,7 @@ namespace visionpilot::models
 
         // engine  — shared OnnxEngine, must outlive this object
         // model_path — path to the AutoDrive .onnx file
-        AutoDrive(engine::OnnxEngine& engine, const std::string& model_path);
+        AutoDrive(const engine::OnnxEngine& engine, const std::string& model_path);
 
         // prev_chw, curr_chw : float32 CHW buffers, CHW_SIZE elements each
         AutoDriveOutput infer(float* prev_chw, float* curr_chw);
