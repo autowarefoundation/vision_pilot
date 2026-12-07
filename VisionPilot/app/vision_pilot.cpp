@@ -54,13 +54,13 @@ int main()
         }
 
         std::unique_ptr<camera_interface::CameraInterface> camera_interface;
-        std::unique_ptr<VehicleInterface> vehicle_interface;
+        std::unique_ptr<vehicle_interface::VehicleInterface> vehicle_interface;
         std::unique_ptr<VisualInterface> visual_interface;
 #if ENABLE_ROS2_INTERFACE
         rclcpp::init(argc, argv);
         camera_interface = std::make_unique<camera_interface::CameraRos2Interface>( // misra-21-6-1-startup-alloc
             cfg.source.input_camera_topic);
-        vehicle_interface = std::make_unique<::vehicle_interface::VehicleRos2Interface>(
+        vehicle_interface = std::make_unique<vehicle_interface::VehicleRos2Interface>(
             cfg.vehicle_speed_topic, // misra-21-6-1-startup-alloc
             cfg.vehicle_steering_topic,
             cfg.vehicle_acceleration_topic);
@@ -77,7 +77,7 @@ int main()
         {
             camera_interface = std::make_unique<camera_interface::V4L2CameraInterface>( // misra-21-6-1-startup-alloc
                 cfg.source.v4l2_device, static_cast<uint32_t>(cfg.source.v4l2_fps));
-            vehicle_interface = std::make_unique<CanInterface>(); // misra-21-6-1-startup-alloc
+            vehicle_interface = std::make_unique<::vehicle_interface::CanInterface>(); // misra-21-6-1-startup-alloc
         }
 #endif
         if (cfg.webrtc_on)

@@ -145,6 +145,29 @@
             <code-identifier>misra-8-20-1-offset-index</code-identifier>
         </deviations-entry>
         <deviations-entry>
+            <rule-id>RULE-8-20-1</rule-id>
+            <query-id>cpp/misra/unsigned-operation-with-constant-operands-wraps</query-id>
+            <justification>Tool false positive for size-bounded counter increments. Applies only to an increment of an
+                unsigned counter c where all of the following hold: (1) the operation is ++ (prefix or postfix) or
+                c += 1U, and c has type std::size_t or the size_type of container X; (2) within the same function, on
+                every path that reaches the increment, c &lt; X.size() is established beforehand: by a guard that
+                throws or returns otherwise, or by resetting c to 0U after an earlier check that X is non-empty;
+                (3) neither c nor X is modified between that point and the increment (no assignment to c, no
+                insertion, erase, clear or resize of X), and neither is accessed concurrently. Hence
+                c + 1 &lt;= X.size() &lt;= X.max_size() &lt;= the maximum value of std::size_t, so the increment
+                cannot wrap. CodeQL range analysis does not track member variables or runtime container sizes. The
+                reviewer verifies conditions (1)-(3) for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: rewriting ++ as c += 1U or c = c + 1U is reported identically; an
+                explicit comparison against SIZE_MAX adds an unreachable branch; modulo indexing changes behaviour.
+                Not covered: decrements, increments by anything other than 1, counters whose bound comes from a class
+                invariant or an earlier call instead of a check in the same function, and counters not bounded by a
+                container size. These require a separate deviation or a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-8-20-1-size-bounded-increment</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
             <rule-id>RULE-0-0-2</rule-id>
             <query-id>cpp/misra/invariant-condition</query-id>
             <justification>Tool false positive for for-loop conditions. Applies only to the condition i &lt; B (or
@@ -158,6 +181,27 @@
             </justification>
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-0-0-2-loop-condition</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-0-2</rule-id>
+            <query-id>cpp/misra/invariant-condition</query-id>
+            <justification>Tool false positive for conditions on runtime I/O state. Applies only where all of the
+                following hold: (1) the condition is a single call, optionally negated, to is_open(), good(), fail(),
+                bad() or eof(), or the contextual bool conversion, of a standard file stream object
+                (std::basic_ifstream, std::basic_ofstream or std::basic_fstream); (2) the stream was opened from a
+                path that is not a compile-time constant (for example a function parameter or a configuration value);
+                (3) the stream is a local object or a member that is not shared between threads. The result therefore
+                depends on the file system at run time, and both the true and the false paths are feasible. CodeQL
+                evaluates the condition as constant. The reviewer verifies conditions (1)-(3) for each site before
+                marking it.
+            </justification>
+            <background>Alternatives rejected: removing the check changes control flow; rewriting it with a different
+                stream state query is not provably reported differently and changes the condition. Not covered:
+                conditions on streams opened from a constant path, or on any other library call; those require a
+                separate deviation or a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-0-2-runtime-io-state</code-identifier>
         </deviations-entry>
         <deviations-entry>
             <rule-id>DIR-0-3-1</rule-id>
@@ -205,6 +249,30 @@
             </background>
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-0-1-1-observed-object</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-4-1-2</rule-id>
+            <query-id>cpp/misra/implicit-declaration-of-copy-constructor</query-id>
+            <justification>Tool false positive for explicitly declared copy operations. Applies only to a class where
+                all of the following hold: (1) the copy constructor and the copy assignment operator are both declared
+                in the class definition (as = default, = delete, or user-provided); (2) the move constructor and the
+                move assignment operator are either also declared in the class definition or not declared at all (in
+                which case they are not implicitly declared, and rvalue arguments use the declared copy operations).
+                No copy operation is therefore implicitly declared, and the deprecation in [depr.impldec] (implicit
+                definition as defaulted of an implicitly-declared copy constructor or copy assignment operator in a
+                class with a user-declared destructor or copy operation) does not apply. CodeQL also reports classes
+                whose copy operations are explicitly defaulted when the class has a user-declared destructor (observed
+                for VehicleInterface, which declares all five special member functions = default). The reviewer
+                verifies conditions (1)-(2) for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: a polymorphic base class needs a user-declared virtual destructor (Rule
+                15.7.1), so the destructor cannot be removed; deleting the copy operations removes copyability and
+                changes the public API; user-provided copy bodies duplicate the member-wise copy by hand and must be
+                kept in step with every data member added later. Not covered: classes that leave either copy
+                operation implicitly declared; those require a code fix.
+            </background>
+            <scope>Any module, at class definitions marked with this code identifier only.</scope>
+            <code-identifier>misra-4-1-2-explicit-copy-ops</code-identifier>
         </deviations-entry>
         <deviations-entry>
             <rule-id>RULE-21-6-1</rule-id>

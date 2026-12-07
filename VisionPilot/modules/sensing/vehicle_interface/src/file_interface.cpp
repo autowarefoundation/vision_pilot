@@ -5,12 +5,12 @@
 
 namespace vehicle_interface
 {
-    FileInterface::FileInterface(const std::string& filename, bool loop) : loop_(loop)
-    {
-        std::ifstream file(filename);
-        if (file.is_open())
+    FileInterface::FileInterface(const std::string& filename, bool loop) : VehicleInterface(), loop_(loop)
+    { // misra-21-6-1-startup-alloc
+        std::ifstream file(filename); // misra-21-6-1-startup-alloc
+        if (file.is_open()) // misra-0-0-2-runtime-io-state
         {
-            std::string line;
+            std::string line; // misra-21-6-1-startup-alloc
             while (std::getline(file, line))
             {
                 // skip empty lines
@@ -53,7 +53,7 @@ namespace vehicle_interface
             }
         }
 
-        return speeds_[frame_cnt_++];
+        return speeds_[frame_cnt_++]; // misra-8-20-1-size-bounded-increment
     }
 
     void FileInterface::write(double /* steering */, double /* acceleration */)

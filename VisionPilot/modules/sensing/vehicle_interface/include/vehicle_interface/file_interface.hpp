@@ -7,11 +7,13 @@
 
 namespace vehicle_interface
 {
-    class FileInterface : public VehicleInterface
+    class FileInterface : public VehicleInterface // misra-4-1-2-explicit-copy-ops
     {
     public:
         FileInterface(const std::string& filename, bool loop);
         ~FileInterface() override = default;
+        FileInterface(const FileInterface& other) = default;
+        FileInterface& operator=(const FileInterface& other) & = default;
 
         // Read vehicle speed via CAN frame
         double read() override;
