@@ -8,6 +8,7 @@
 #include <models/auto_speed.hpp>
 #include <opencv2/core.hpp>
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <filesystem>
@@ -19,9 +20,10 @@ namespace visionpilot::engine
 
 namespace visionpilot::models
 {
-    struct Config
+    // Read once from the configuration at start-up.
+    struct Config // misra-21-6-1-startup-alloc
     {
-        std::string precision = "fp32";
+        std::string precision = "fp32"; // misra-21-6-1-startup-alloc
         bool fusion_debug = false;
         float cte_bias_m = 0.0f; // camera mounting offset [m] — subtracted from raw CTE before filter
     };
@@ -55,7 +57,7 @@ namespace visionpilot::models
     class InferencePipeline
     {
     public:
-        InferencePipeline(engine::OnnxEngine& engine, const Config& cfg);
+        InferencePipeline(const engine::OnnxEngine& engine, const Config& cfg);
 
         // nullopt until two frames collected (AutoDrive needs t-1 and t).
         // warped  : BEV 1024×512 image → AutoDrive only.
@@ -74,14 +76,17 @@ namespace visionpilot::models
 
         // H that maps resized-image pixel → world (set after set_H_resized()).
         // Empty until set_H_resized() is called.
-        const cv::Mat& H_resized() const { return H_resized_; }
+        const cv::Mat& H_resized() const& { return H_resized_; }
+        const cv::Mat& H_resized() const&& = delete;
 
         // Inverse of H_resized: world → resized-image pixel.
         // Used by both debug and production visualizers for path projection.
-        const cv::Mat& H_world2resized() const { return H_world2resized_; }
+        const cv::Mat& H_world2resized() const& { return H_world2resized_; }
+        const cv::Mat& H_world2resized() const&& = delete;
 
         void reset();
-        const LatencyStats& latency() const { return stats_; }
+        const LatencyStats& latency() const& { return stats_; }
+        const LatencyStats& latency() const&& = delete;
 
     private:
         cv::Mat H_resized_;
@@ -96,7 +101,7 @@ namespace visionpilot::models
 
         cv::Mat prev_frame_;
         cv::Mat curr_frame_;
-        int frame_buf_count_ = 0;
+        std::int32_t frame_buf_count_ = 0;
     };
 } // namespace visionpilot::models
 
