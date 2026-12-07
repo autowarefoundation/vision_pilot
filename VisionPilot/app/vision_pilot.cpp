@@ -54,13 +54,13 @@ int main()
         }
 
         std::unique_ptr<camera_interface::CameraInterface> camera_interface;
-        std::unique_ptr<::vehicle_interface::VehicleInterface> vehicle_interface;
+        std::unique_ptr<vehicle_interface::VehicleInterface> vehicle_interface;
         std::unique_ptr<VisualInterface> visual_interface;
 #if ENABLE_ROS2_INTERFACE
         rclcpp::init(argc, argv);
         camera_interface = std::make_unique<camera_interface::CameraRos2Interface>( // misra-21-6-1-startup-alloc
             cfg.source.input_camera_topic);
-        vehicle_interface = std::make_unique<::vehicle_interface::VehicleRos2Interface>(
+        vehicle_interface = std::make_unique<vehicle_interface::VehicleRos2Interface>(
             cfg.vehicle_speed_topic, // misra-21-6-1-startup-alloc
             cfg.vehicle_steering_topic,
             cfg.vehicle_acceleration_topic);
