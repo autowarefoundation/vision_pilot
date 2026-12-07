@@ -11,6 +11,7 @@ namespace visionpilot::models
     struct Config
     {
         std::string precision = "fp32"; // "fp32" | "int8"; selects the model files  misra-21-6-1-startup-alloc
+        std::string model_mode = "combined";
 
         // Reads model.precision; a missing key keeps the default above.
         static Config init(const visionpilot::config::Config& cfg);

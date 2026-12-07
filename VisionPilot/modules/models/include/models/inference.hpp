@@ -8,10 +8,12 @@
 #include <models/auto_steer.hpp>
 #include <models/auto_speed.hpp>
 #include <models/config.hpp>
+#include <models/combined_model.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstdint>
 #include <optional>
+#include <memory>
 #include <string>
 #include <filesystem>
 
@@ -25,8 +27,10 @@ namespace visionpilot::models
     struct LatencyStats
     {
         double pre{0}, ad{0}, as{0}, asp{0}, wall{0};
+        bool combined{false};
 
-        void update(double pre_, double ad_, double as_, double asp_, double wall_);
+        void update(double pre_, double ad_, double as_, double asp_, double wall_,
+                    bool combined_ = false);
         void print() const;
         void reset();
     };
@@ -85,9 +89,11 @@ namespace visionpilot::models
     private:
         cv::Mat H_resized_;
         cv::Mat H_world2resized_;
-        AutoDrive auto_drive_;
-        AutoSteer auto_steer_;
-        AutoSpeed auto_speed_;
+        std::unique_ptr<AutoDrive> auto_drive_;
+        std::unique_ptr<AutoSteer> auto_steer_;
+        std::unique_ptr<AutoSpeed> auto_speed_;
+        std::unique_ptr<CombinedModel> combined_model_;
+        bool combined_mode_ = true;
         fusion::LongitudinalFusion long_fusion_;
         fusion::LateralFusion lat_fusion_;
         LatencyStats stats_;
