@@ -1,12 +1,19 @@
 #include <planning/longitudinal_planning.hpp>
 #include <cmath>
 #include <algorithm>
+#include <stdexcept>
 
 namespace planning
 {
     LongitudinalPlanner::LongitudinalPlanner(const Config& config)
         : config_(config)
     {
+        // speed_limit must be finite and > 0 so that ego_v / speed_limit in
+        // compute_acceleration() can never be 0/0 (NaN).
+        if (!((config_.speed_limit > 0.0) && std::isfinite(config_.speed_limit)))
+        {
+            throw std::invalid_argument("LongitudinalPlanner: speed_limit must be finite and > 0");
+        }
     }
 
     double LongitudinalPlanner::compute_acceleration(double kappa, double ego_v, bool has_cipo, double cipo_v,
@@ -24,7 +31,7 @@ namespace planning
         // negative, which shrinks s_star below s0 and collapses the interaction
         // term — IDM would then output full free-road acceleration and overshoot.
         double dynamic_term = (ego_v * delta_v) / (2.0 * std::sqrt(config_.a * config_.b));
-        double s_star = config_.s0 + std::max(0.0, ego_v * config_.T + dynamic_term);
+        double s_star = config_.s0 + std::max(0.0, (ego_v * config_.T) + dynamic_term);
 
         // Raise floor to 0.5 m — matches the gap floor in mpc_test.cpp;
         // prevents (s_star / s)² from becoming catastrophically large.

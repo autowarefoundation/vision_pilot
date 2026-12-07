@@ -42,7 +42,7 @@ void run_scenario(const Scenario& s, const LongitudinalPlanner::Config& config) 
 }
 
 int main() {
-    const LongitudinalPlanner::Config config;
+    const LongitudinalPlanner::Config config{33.3}; // speed_limit (m/s), matches config/vision_pilot.conf; other members use defaults
 
     const std::vector<Scenario> scenarios = {
         { "Closing in on slow leader",   20.0,  0.0, 15.0,  40.0, 20.0 },

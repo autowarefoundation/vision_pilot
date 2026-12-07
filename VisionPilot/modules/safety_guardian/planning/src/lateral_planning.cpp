@@ -56,7 +56,7 @@ namespace planning
                 }
 
                 // Scale CTE weight aggressively when previewing sharp curves (> 0.05 /m)
-                const double curve_factor = 1.0 + 100.0 * max_kappa;
+                const double curve_factor = 1.0 + (100.0 * max_kappa);
                 const double cte_weight = 10.0 * curve_factor;
                 const double epsi_weight = 30.0 * curve_factor;
 
@@ -79,7 +79,7 @@ namespace planning
                 }
 
                 // Steering Effort Cost with Understeer Gradient Compensation
-                for (std::size_t s = 0U; s < N - 1U; s++) // misra-9-5-1-size-t-counter
+                for (std::size_t s = 0U; s < (N - 1U); s++) // misra-9-5-1-size-t-counter
                 {
                     double k = kappa_schedule[static_cast<Eigen::Index>(s)];
                     // Feedforward steering = Ackermann angle + Understeer slip angle compensation
@@ -89,7 +89,7 @@ namespace planning
                 }
 
                 // Steering Rate / Slew Cost
-                for (std::size_t s = 0U; s < N - 2U; s++) // misra-9-5-1-size-t-counter
+                for (std::size_t s = 0U; s < (N - 2U); s++) // misra-9-5-1-size-t-counter
                 {
                     fg[0] += ddelta_weight * CppAD::pow(
                         vars[delta_start + s + 1] - vars[delta_start + s], 2);
@@ -150,10 +150,10 @@ namespace planning
         const double delta_ff_0 = std::atan(L * kappa_road);
         const double kappa_cmd_0 = std::tan(delta_ff_0) / L;
 
-        const double cte = cte_raw + std::sin(epsi_raw) * ds;
-        const double epsi = epsi_raw + (kappa_cmd_0 - kappa_road) * ds;
+        const double cte = cte_raw + (std::sin(epsi_raw) * ds);
+        const double epsi = epsi_raw + ((kappa_cmd_0 - kappa_road) * ds);
 
-        const std::size_t n_vars = N * 3 + (N - 1);
+        const std::size_t n_vars = (N * 3) + (N - 1);
         const std::size_t n_constraints = N * 3;
 
         Dvector vars(n_vars);
@@ -173,7 +173,7 @@ namespace planning
         // Warm-start steering at feedforward angles + understeer offset
         constexpr double K_us = 0.0015;
         const double v2 = v_curr * v_curr;
-        for (std::size_t i = 0; i < N - 1; ++i) // misra-9-5-1-size-t-counter
+        for (std::size_t i = 0; i < (N - 1); ++i) // misra-9-5-1-size-t-counter
         {
             double k = kappa_schedule[static_cast<Eigen::Index>(i)];
             double delta_ff = std::atan(L * k) + (K_us * v2 * k);
@@ -218,8 +218,9 @@ namespace planning
             con_lb, con_ub,
             fg_eval, solution);
 
-        std::vector<double> result;
-        for (std::size_t i = 0U; i < N - 1U; i++) // misra-9-5-1-size-t-counter misra-0-0-2-loop-condition
+        // MISRA Rule 21.6.1: result holds N - 1 elements (N constant), handed over to Plan each cycle (deviation below).
+        std::vector<double> result; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
+        for (std::size_t i = 0U; i < (N - 1U); i++) // misra-9-5-1-size-t-counter misra-0-0-2-loop-condition
         {
             result.push_back(solution.x[delta_start + i]); // misra-8-20-1-offset-index
         }
