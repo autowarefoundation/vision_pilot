@@ -19,10 +19,12 @@ LongitudinalFusion::LongitudinalFusion()
 
 LongitudinalFusion::LongitudinalFusion(Config cfg)
     : cfg_(cfg)
-    , rng_(static_cast<std::mt19937::result_type>(std::random_device{}()))
+    , rng_(static_cast<std::mt19937::result_type>(std::random_device{}())) // misra-21-6-1-startup-alloc
+// Member containers are constructed here, once at start-up.
+// codeql::misra_deviation_next_line(misra-21-6-1-startup-alloc)
 {
-    if (cfg_.n_particles < 10) {
-        throw std::invalid_argument("LongitudinalFusion: n_particles must be >= 10");
+    if ((cfg_.n_particles < 10) || (cfg_.n_particles > MAX_PARTICLES)) {
+        throw std::invalid_argument("LongitudinalFusion: n_particles must be in [10, MAX_PARTICLES]");
     }
     particles_.reserve(static_cast<std::size_t>(cfg_.n_particles));
 }
@@ -45,7 +47,7 @@ CIPOFusionEstimate LongitudinalFusion::update(
     CIPOFusionEstimate est;
     Meas cipo_raw;
     if (autospeed.valid) {
-        const auto sel = select_cipo(autospeed.detections);
+        const auto sel = select_cipo(autospeed.detections); // misra-0-1-1-observed-object
         cipo_raw            = sel.meas;
         est.cut_in_detected = sel.cut_in;
         if (cipo_raw.valid) {
@@ -99,7 +101,7 @@ CIPOFusionEstimate LongitudinalFusion::update(
     } else {
         predict(dt);
 
-        float cloud_mean = 0.f;
+        float cloud_mean = 0.f; // misra-0-1-1-observed-object
         for (const auto& p : particles_) {
             cloud_mean += p.distance_m;
         }
@@ -132,7 +134,7 @@ CIPOFusionEstimate LongitudinalFusion::update(
     // ── Step 5: Posterior mean — weighted particle average (MRPT getMean style) ─
     // Both distance and velocity come directly from the particle ensemble.
     // No EMA, no finite difference, no deadband needed.
-    const auto w = linear_weights();
+    const auto w = linear_weights(); // misra-0-1-1-observed-object
     const auto N = particles_.size();
     float mean_d = 0.f;
     float mean_v = 0.f;
@@ -182,8 +184,9 @@ CIPOFusionEstimate LongitudinalFusion::update(
 
 float LongitudinalFusion::project_dist(const cv::Mat& H, float ux, float uy)
 {
-    std::vector<cv::Point2f> src = {cv::Point2f(ux, uy)};
-    std::vector<cv::Point2f> dst;
+    // Single-point buffers for cv::perspectiveTransform.
+    std::vector<cv::Point2f> src = {cv::Point2f(ux, uy)}; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
+    std::vector<cv::Point2f> dst; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
     cv::perspectiveTransform(src, dst, H);
     return std::sqrt((dst[0].x * dst[0].x) + (dst[0].y * dst[0].y));
 }
@@ -196,8 +199,8 @@ float LongitudinalFusion::project_dist(const cv::Mat& H, float ux, float uy)
 LongitudinalFusion::CIPOSelection
 LongitudinalFusion::select_cipo(const std::vector<models::Detection>& dets) const
 {
-    float best_l1 = std::numeric_limits<float>::max();
-    float best_l2 = std::numeric_limits<float>::max();
+    float best_l1 = std::numeric_limits<float>::max(); // misra-0-1-1-observed-object
+    float best_l2 = std::numeric_limits<float>::max(); // misra-0-1-1-observed-object
 
     for (const auto& d : dets) {
         if ((d.class_id != 1) && (d.class_id != 2)) {
@@ -241,8 +244,8 @@ LongitudinalFusion::select_cipo(const std::vector<models::Detection>& dets) cons
 void LongitudinalFusion::init_from(float dist_m, float stddev_m)
 {
     particles_.resize(static_cast<std::size_t>(cfg_.n_particles));
-    std::normal_distribution<float> nd(dist_m, stddev_m);
-    std::normal_distribution<float> nv(0.f, 2.f);
+    std::normal_distribution<float> nd(dist_m, stddev_m); // misra-0-1-1-observed-object
+    std::normal_distribution<float> nv(0.f, 2.f); // misra-0-1-1-observed-object
     for (auto& p : particles_) {
         p.distance_m  = std::clamp(nd(rng_), 0.f, cfg_.d_max_m);
         p.velocity_ms = nv(rng_);
@@ -252,8 +255,8 @@ void LongitudinalFusion::init_from(float dist_m, float stddev_m)
 
 void LongitudinalFusion::predict(float dt_s)
 {
-    std::normal_distribution<float> nd(0.f, cfg_.process_noise_dist_m);
-    std::normal_distribution<float> nv(0.f, cfg_.process_noise_vel_ms);
+    std::normal_distribution<float> nd(0.f, cfg_.process_noise_dist_m); // misra-0-1-1-observed-object
+    std::normal_distribution<float> nv(0.f, cfg_.process_noise_vel_ms); // misra-0-1-1-observed-object
     for (auto& p : particles_) {
         p.distance_m  = std::clamp(p.distance_m + (p.velocity_ms * dt_s) + nd(rng_), 0.f, cfg_.d_max_m);
         p.velocity_ms = p.velocity_ms + nv(rng_);
@@ -286,7 +289,8 @@ std::vector<float> LongitudinalFusion::linear_weights() const
         max_lw = std::max(max_lw, p.log_w);
     }
 
-    std::vector<float> w(N);
+    // N = particle count <= MAX_PARTICLES (checked in the constructor).
+    std::vector<float> w(N); // misra-21-6-1-cycle-alloc
     float sum = 0.f;
     for (std::size_t i = 0; i < N; ++i) { // misra-9-5-1-size-t-counter
         w[i] = std::exp(particles_[i].log_w - max_lw);
@@ -302,8 +306,8 @@ std::vector<float> LongitudinalFusion::linear_weights() const
 
 float LongitudinalFusion::effective_n() const
 {
-    const auto w = linear_weights();
-    float ss = 0.f;
+    const auto w = linear_weights(); // misra-0-1-1-observed-object
+    float ss = 0.f; // misra-0-1-1-observed-object
     for (auto wi : w) {
         ss += wi * wi;
     }
@@ -317,11 +321,12 @@ void LongitudinalFusion::resample()
         return;
     }
 
-    const auto w = linear_weights();
-    std::vector<float> cs(N);
+    const auto w = linear_weights(); // misra-0-1-1-observed-object
+    // Resampling buffers hold N <= MAX_PARTICLES elements (checked in the constructor).
+    std::vector<float> cs(N); // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
     static_cast<void>(std::partial_sum(w.begin(), w.end(), cs.begin()));
 
-    std::vector<Particle> np;
+    std::vector<Particle> np; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
     np.reserve(N);
     std::uniform_real_distribution<float> u(0.f, 1.f / static_cast<float>(N));
     const float u0 = u(rng_);
@@ -329,7 +334,7 @@ void LongitudinalFusion::resample()
     for (std::size_t i = 0U; i < N; ++i) { // misra-9-5-1-size-t-counter
         const float thr = u0 + (static_cast<float>(i) / static_cast<float>(N));
         while (((j + 1U) < N) && (cs[j] < thr)) {
-            ++j;
+            ++j; // misra-8-20-1-size-bounded-increment
         }
         np.push_back({particles_[j].distance_m, particles_[j].velocity_ms, 0.f});
     }
