@@ -123,8 +123,9 @@
                 body. The query does not resolve the std::size_t typedef to its underlying integer type.
             </justification>
             <scope>for loops with a std::size_t counter in modules/safety_guardian/planning/src/lateral_planning.cpp and
-                planning.cpp, and modules/safety_guardian/fusion/src/lateral_fusion.cpp and
-                longitudinal_fusion.cpp only.
+                planning.cpp, modules/safety_guardian/fusion/src/lateral_fusion.cpp and
+                longitudinal_fusion.cpp, and modules/models/src/auto_drive.cpp, auto_steer.cpp and auto_speed.cpp
+                only.
             </scope>
             <code-identifier>misra-9-5-1-size-t-counter</code-identifier>
         </deviations-entry>
