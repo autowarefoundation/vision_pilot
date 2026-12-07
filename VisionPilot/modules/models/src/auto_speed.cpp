@@ -3,6 +3,7 @@
 #include <onnxruntime_run_options_config_keys.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
@@ -43,7 +44,7 @@ namespace visionpilot::models
         }
 
         logging::info("[AutoSpeed] Ready — {} inputs, {} outputs | "
-               "frame [1, 3, {}, {}]\n", n_in, n_out, NET_H, NET_W);
+               "frame [1, 3, {}, {}]\n", n_in, n_out, static_cast<int>(NET_H), static_cast<int>(NET_W));
     }
 
     // ─── Inference ───────────────────────────────────────────────────────────────
@@ -58,26 +59,28 @@ namespace visionpilot::models
             image_chw, CHW_SIZE,
             input_shape_.data(), input_shape_.size());
 
-        std::vector<Ort::Value> results;
+        constexpr std::size_t N_OUTPUTS = 1U;
+        if (out_names_.size() < N_OUTPUTS)
+        {
+            logging::info("[AutoSpeed] No output tensors returned");
+            return out;
+        }
+
+        // One Ort::Value per output, in a fixed-size array (N_OUTPUTS); ORT allocates the tensors.
+        std::array<Ort::Value, N_OUTPUTS> results{Ort::Value{nullptr}};
         try
         {
             Ort::RunOptions run_options;
             static_cast<void>(run_options.AddConfigEntry(kOrtRunOptionsConfigEnableMemoryArenaShrinkage,
                                                          arena_shrink_.c_str()));
-            results = session_->Run(
+            session_->Run(
                 run_options,
                 in_names_.data(), &input_tensor, 1,
-                out_names_.data(), out_names_.size());
+                out_names_.data(), results.data(), results.size());
         }
         catch (const Ort::Exception& e)
         {
             logging::info("[AutoSpeed] Inference error: {}", e.what());
-            return out;
-        }
-
-        if (results.empty())
-        {
-            logging::info("[AutoSpeed] No output tensors returned");
             return out;
         }
 
@@ -101,6 +104,11 @@ namespace visionpilot::models
 
         const int64_t C = shape[1];
         const int64_t N = shape[2]; // misra-0-1-1-observed-object
+        if (N > N_ANCHORS)
+        {
+            logging::info("[AutoSpeed] Unexpected anchor count N={}", static_cast<long long>(N));
+            return out;
+        }
 
         if (C <= 4)
         {
@@ -114,7 +122,8 @@ namespace visionpilot::models
         // data[c * N + n] gives channel c for anchor n
         const float* data = tensor.GetTensorData<float>(); // misra-0-1-1-observed-object
 
-        std::vector<Detection> candidates; // misra-0-1-1-observed-object
+        // At most N <= N_ANCHORS (10752) candidates, released when the frame's output is replaced.
+        std::vector<Detection> candidates; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
         candidates.reserve(256);
 
         // MISRA Rule 4.1.3: tensor [1, C, N]; every index k * N + n <= C * N - 1, the tensor size (deviation below).
@@ -157,7 +166,8 @@ namespace visionpilot::models
             candidates.push_back(d);
         }
 
-        out.detections = nms(std::move(candidates), iou_thres);
+        // nms() takes the candidates by value: at most N_ANCHORS (10752) detections.
+        out.detections = nms(std::move(candidates), iou_thres); // misra-21-6-1-cycle-alloc
         out.valid = true;
         return out;
     }
@@ -173,7 +183,10 @@ namespace visionpilot::models
         const float inter = std::max(0.f, ix2 - ix1) * std::max(0.f, iy2 - iy1);
         const float area_a = (a.x2 - a.x1) * (a.y2 - a.y1);
         const float area_b = (b.x2 - b.x1) * (b.y2 - b.y1);
-        return inter / (area_a + area_b - inter + 1e-6f);
+        // Union >= 0 for valid boxes; the clamp keeps the divisor >= 1e-6 for degenerate ones.
+        const float uni_raw = (area_a + area_b) - inter;
+        const float uni = ((uni_raw > 0.f) ? uni_raw : 0.f) + 1e-6f;
+        return inter / uni;
     }
 
     std::vector<Detection> AutoSpeed::nms(
@@ -185,28 +198,23 @@ namespace visionpilot::models
                   {
                       return a.score > b.score;
                   });
-        const std::size_t n_dets = dets.size();
-        // 0U = kept, 1U = suppressed (value-initialised to 0U)
-        std::vector<std::uint8_t> suppressed(n_dets);
-        std::vector<Detection> keep;
-        keep.reserve(n_dets);
-
-        for (std::size_t i = 0U; i < n_dets; ++i) // misra-9-5-1-size-t-counter
-        {
-            if (suppressed[i] != 0U)
-            {
-                continue;
-            }
-            keep.push_back(dets[i]);
-            // j starts at i; the j == i pair is skipped, so this visits the same pairs as j = i + 1.
-            for (std::size_t j = i; j < n_dets; ++j) // misra-9-5-1-size-t-counter
-            {
-                if ((j != i) && (suppressed[j] == 0U) && (iou(dets[i], dets[j]) > iou_thres))
-                {
-                    suppressed[j] = 1U;
-                }
-            }
-        }
+        // Greedy NMS in score order: a detection is kept unless an already kept (higher-scoring)
+        // detection overlaps it by more than iou_thres. Holds at most N_ANCHORS (10752) detections.
+        std::vector<Detection> keep; // misra-21-6-1-cycle-alloc
+        keep.reserve(dets.size());
+        static_cast<void>(std::for_each(dets.begin(), dets.end(),
+                      [&](const Detection& d)
+                      {
+                          const bool suppressed = std::any_of(keep.begin(), keep.end(),
+                                                              [&](const Detection& k)
+                                                              {
+                                                                  return iou(k, d) > iou_thres;
+                                                              });
+                          if (!suppressed)
+                          {
+                              keep.push_back(d);
+                          }
+                      }));
         return keep;
     }
 } // namespace visionpilot::models
