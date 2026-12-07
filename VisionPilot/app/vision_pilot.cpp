@@ -106,7 +106,7 @@ int main()
             }
         }
 
-        ImagePreprocessor preprocessor;
+        image_preprocessing::ImagePreprocessor preprocessor;
         ve::OnnxEngine engine(cfg.engine);
         vm::InferencePipeline pipeline(engine, cfg.inference);
         planning::Planner planner(cfg.speed_limit, cfg.L);
