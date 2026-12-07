@@ -4,34 +4,37 @@
 
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 
 namespace visionpilot::models
 {
-    AutoDrive::AutoDrive(engine::OnnxEngine& engine, const std::string& model_path)
-        : session_(engine.create_session(model_path, "autodrive_"))
+    AutoDrive::AutoDrive(const engine::OnnxEngine& engine, const std::string& model_path)
+        : session_(engine.create_session(model_path, "autodrive_")) // misra-21-6-1-startup-alloc
           , mem_info_(Ort::MemoryInfo::CreateCpu(OrtArenaAllocator, OrtMemTypeDefault))
-          , frame_shape_{1, 3, NET_H, NET_W}
-          , arena_shrink_(engine.config().provider == "cpu" ? "cpu:0" : "cpu:0;gpu:0")
+          , frame_shape_{1, 3, NET_H, NET_W} // misra-21-6-1-startup-alloc
+          , arena_shrink_(engine.config().provider == "cpu" ? "cpu:0" : "cpu:0;gpu:0") // misra-21-6-1-startup-alloc
+    // Member containers are constructed here, once at start-up.
+    // codeql::misra_deviation_next_line(misra-21-6-1-startup-alloc)
     {
         Ort::AllocatorWithDefaultOptions alloc;
-        const size_t n_in = session_->GetInputCount();
-        const size_t n_out = session_->GetOutputCount();
+        const std::size_t n_in = session_->GetInputCount();
+        const std::size_t n_out = session_->GetOutputCount();
 
-        in_name_strs_.resize(n_in);
+        in_name_strs_.resize(n_in); // misra-21-6-1-startup-alloc
         in_names_.resize(n_in);
-        for (size_t i = 0; i < n_in; ++i)
+        for (std::size_t i = 0U; i < n_in; ++i) // misra-9-5-1-size-t-counter
         {
-            in_name_strs_[i] = session_->GetInputNameAllocated(i, alloc).get();
+            in_name_strs_[i] = session_->GetInputNameAllocated(i, alloc).get(); // misra-21-6-1-startup-alloc
             in_names_[i] = in_name_strs_[i].c_str();
             logging::info("[AutoDrive] input[{}]  = {}", i, in_names_[i]);
         }
 
-        out_name_strs_.resize(n_out);
+        out_name_strs_.resize(n_out); // misra-21-6-1-startup-alloc
         out_names_.resize(n_out);
-        for (size_t i = 0; i < n_out; ++i)
+        for (std::size_t i = 0U; i < n_out; ++i) // misra-9-5-1-size-t-counter
         {
-            out_name_strs_[i] = session_->GetOutputNameAllocated(i, alloc).get();
+            out_name_strs_[i] = session_->GetOutputNameAllocated(i, alloc).get(); // misra-21-6-1-startup-alloc
             out_names_[i] = out_name_strs_[i].c_str();
             logging::info("[AutoDrive] output[{}] = {}", i, out_names_[i]);
         }
