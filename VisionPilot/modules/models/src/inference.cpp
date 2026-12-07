@@ -18,10 +18,9 @@ namespace visionpilot::models
 {
     namespace
     {
-        // int, matching AutoDrive::NET_W / NET_H / CHW_SIZE (OpenCV and ORT take int sizes).
-        constexpr int NET_W = AutoDrive::NET_W;
-        constexpr int NET_H = AutoDrive::NET_H;
-        constexpr int CHW_SIZE = AutoDrive::CHW_SIZE;
+        constexpr std::int32_t NET_W = AutoDrive::NET_W;
+        constexpr std::int32_t NET_H = AutoDrive::NET_H;
+        constexpr std::int32_t CHW_SIZE = AutoDrive::CHW_SIZE;
         constexpr std::size_t N_CH = 3U;
 
         constexpr std::array<float, 3> MEAN = {0.485f, 0.456f, 0.406f};
@@ -141,7 +140,7 @@ namespace visionpilot::models
         cv::Mat H64;
         H.convertTo(H64, CV_64F);
 
-        const int crop_top = compute_top_crop_2_1(raw_size.height, raw_size.width);
+        const std::int32_t crop_top = static_cast<std::int32_t>(compute_top_crop_2_1(raw_size.height, raw_size.width));
         const double crop_h = static_cast<double>(raw_size.height) - static_cast<double>(crop_top);
         const double sx = static_cast<double>(raw_size.width) / 1024.0;
         const double sy = crop_h / 512.0;
@@ -158,7 +157,7 @@ namespace visionpilot::models
         lat_fusion_.set_H(H_resized_);
         long_fusion_.set_H(H_resized_);
         logging::info("[Pipeline] H_resized set — raw={}x{}  top_crop={}  sx={:.4} sy={:.4}",
-                raw_size.width, raw_size.height, crop_top, sx, sy);
+                raw_size.width, raw_size.height, static_cast<int>(crop_top), sx, sy);
     }
 
     std::optional<InferenceFrameResult> InferencePipeline::process(const cv::Mat& warped,
@@ -170,7 +169,11 @@ namespace visionpilot::models
         // Two-frame buffer is warped (for AutoDrive only)
         prev_frame_ = curr_frame_.empty() ? warped.clone() : curr_frame_;
         curr_frame_ = warped.clone();
-        ++frame_count_;
+        // Saturating increment: the check is false only at UINT64_MAX, never reached in practice.
+        if ((frame_count_ + 1U) > frame_count_)
+        {
+            frame_count_ += 1U;
+        }
         if (frame_buf_count_ < 1)
         {
             frame_buf_count_ = 1;
