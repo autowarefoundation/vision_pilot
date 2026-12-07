@@ -157,7 +157,8 @@ CIPOFusionEstimate LongitudinalFusion::update(
     if (cfg_.debug) {
         using detail::fmt_fixed;
         const float ad_pct = autodrive.valid ? (autodrive.flag_prob * 100.f) : 0.f;
-        std::ostringstream os;
+        // Only with cfg_.debug: one line of fixed text and a fixed number of fmt_fixed() fields.
+        std::ostringstream os; // misra-21-6-1-cycle-alloc
         os << "[Fusion] AD=";
         if (ad_meas.valid) {
             os << fmt_fixed(ad_meas.distance_m, 1) << " m (p=" << fmt_fixed(ad_pct, 0)
