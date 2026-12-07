@@ -41,8 +41,9 @@ namespace visionpilot::models
     //   • Layout: CHW float32, CHW_SIZE elements
     //
     // Raw model output shape: [1, C, N]
-    //   C = 4 + num_classes   (cx, cy, w, h, logit_0 … logit_{K-1})
-    //   Post-processing (sigmoid + threshold + NMS) is done inside infer().
+    //   C = 4 + num_classes   (cx, cy, w, h, prob_0 … prob_{K-1})
+    //   The class channels are already probabilities: the model applies sigmoid in its head.
+    //   Post-processing (threshold + NMS) is done inside infer().
     class AutoSpeed
     {
     public:
@@ -55,10 +56,11 @@ namespace visionpilot::models
         AutoSpeed(const engine::OnnxEngine& engine, const std::string& model_path);
 
         // image_chw  : float32 CHW buffer, CHW_SIZE elements, RGB [0, 1]
-        // conf_thres : sigmoid class probability threshold
+        // conf_thres : class probability threshold. The default 0.4 matches the earlier
+        //              behaviour: sigmoid was applied twice with 0.6, i.e. p >= ln(1.5) ~ 0.405.
         // iou_thres  : IoU threshold for NMS
         AutoSpeedOutput infer(float* image_chw,
-                              float conf_thres = 0.6f,
+                              float conf_thres = 0.4f,
                               float iou_thres = 0.45f);
 
     private:
