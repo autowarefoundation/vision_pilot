@@ -63,6 +63,10 @@ struct LateralFusionEstimate {
 //
 class LateralFusion {
 public:
+    // Upper bound on n_particles, checked in the constructor. It bounds every per-frame
+    // particle buffer (misra-21-6-1-cycle-alloc).
+    static constexpr std::int32_t MAX_PARTICLES = 10000;
+
     struct Config {
         std::int32_t n_particles            = 300;
         float dt_s                   = 0.10f;   // nominal dt; overridden per-call
