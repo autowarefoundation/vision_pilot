@@ -28,10 +28,10 @@ if(ENABLE_RERUN)
                 add_subdirectory(${RERUN_SDK_ROOT}
                                  ${CMAKE_BINARY_DIR}/rerun_sdk_build EXCLUDE_FROM_ALL)
         else()
-                message(STATUS "[logging] Fetching Rerun C++ SDK 0.34.1 via FetchContent")
+                message(STATUS "[logging] Fetching Rerun C++ SDK 0.45.0 via FetchContent")
                 include(FetchContent)
                 FetchContent_Declare(rerun_sdk
-                        URL https://github.com/rerun-io/rerun/releases/download/0.34.1/rerun_cpp_sdk.zip)
+                        URL https://github.com/rerun-io/rerun/releases/download/0.45.0/rerun_cpp_sdk.zip)
                 FetchContent_MakeAvailable(rerun_sdk)
         endif()
 

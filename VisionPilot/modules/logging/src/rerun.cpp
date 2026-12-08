@@ -103,7 +103,7 @@ namespace logging
             // AutoSpeed detections
             {
                 const auto& dets = r.auto_speed.detections;
-                std::vector<rerun::datatypes::Vec2D> mins, sizes;
+                std::vector<rerun::encodings::Vec2D> mins, sizes;
                 std::vector<rerun::components::Text> labels;
                 mins.reserve(dets.size());
                 sizes.reserve(dets.size());
@@ -147,7 +147,7 @@ namespace logging
                     x1 = 40.f;
                 } // fallback when extent unknown
                 constexpr int N = 30;
-                std::vector<rerun::datatypes::Vec2D> strip;
+                std::vector<rerun::encodings::Vec2D> strip;
                 strip.reserve(N);
                 for (int i = 0; i < N; ++i)
                 {
