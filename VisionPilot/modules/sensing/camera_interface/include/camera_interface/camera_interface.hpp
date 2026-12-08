@@ -8,7 +8,7 @@
 
 namespace camera_interface
 {
-    class CameraInterface
+    class CameraInterface // misra-4-1-2-explicit-copy-ops
     {
     public:
         virtual ~CameraInterface() = default;

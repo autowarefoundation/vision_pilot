@@ -1,9 +1,8 @@
 #include "camera_interface/v4l2_camera_interface.hpp"
 
-#include <sstream>
-#include <iomanip>
 #include <chrono>
 #include <thread>
+#include <logging/logger.hpp>
 
 
 namespace camera_interface
@@ -12,12 +11,12 @@ namespace camera_interface
         const std::string& device_path,
         const uint32_t fps
     ) : CameraInterface(),
-        device_path(device_path),
+        device_path(device_path), // misra-21-6-1-startup-alloc
         fps_(static_cast<double>(fps))
     {
-        log_info("Initializing V4L2 Reader");
-        log_info("  Device Path: " + device_path);
-        log_info("  Target FPS: " + std::to_string(fps));
+        logging::info("Initializing V4L2 Reader");
+        logging::info("  Device Path: {}", device_path);
+        logging::info("  Target FPS: {}", std::to_string(fps));
 
         stats.current_fps = static_cast<double>(fps);
 
@@ -41,7 +40,7 @@ namespace camera_interface
         }
         catch (const std::exception& e)
         {
-            log_warning("Could not parse device number from path: " + device_path);
+            logging::warn("Could not parse device number from path: {}", device_path);
         }
 
         // Open camera with V4L2 "one-liner" approach (suggested by Zain)
@@ -53,7 +52,7 @@ namespace camera_interface
             try
             {
                 // Set codec to MJPEG for better compatibility and efficiency
-                auto fourcc_mjpg =  static_cast<double>(cv::VideoWriter::fourcc('M', 'J', 'P', 'G'));
+                auto fourcc_mjpg = static_cast<double>(cv::VideoWriter::fourcc('M', 'J', 'P', 'G'));
                 if (!cap_.set(cv::CAP_PROP_FOURCC, fourcc_mjpg))
                 {
                     cap_.release();
@@ -76,29 +75,29 @@ namespace camera_interface
                 stats.current_height = static_cast<uint32_t>(actual_height);
                 stats.current_fps = actual_fps;
 
-                log_info("V4L2 device configured successfully");
-                log_info("  Received resolution: " +
-                    std::to_string(static_cast<int>(actual_width)) + "x" +
-                    std::to_string(static_cast<int>(actual_height)));
-                log_info("  Received FPS: " + std::to_string(actual_fps));
+                logging::info("V4L2 device configured successfully");
+                logging::info("  Received resolution: {} x {}",
+                              std::to_string(static_cast<int>(actual_width)),
+                              std::to_string(static_cast<int>(actual_height)));
+                logging::info("  Received FPS: {}", std::to_string(actual_fps));
             }
             catch (const std::exception& e)
             {
-                log_error(std::string("Exception during device configuration: ") + e.what());
+                logging::error("Exception during device configuration: {}", e.what());
             }
         }
         else
         {
-            log_error("Failed to open V4L2 device at: " + device_path);
+            logging::error("Failed to open V4L2 device at: {}", device_path);
         }
     };
 
     V4L2CameraInterface::~V4L2CameraInterface()
     {
-        if (cap_.isOpened())
+        if (cap_.isOpened()) // misra-0-0-2-runtime-io-state
         {
             cap_.release();
-            log_info("V4L2 device closed and resources released");
+            logging::info("V4L2 device closed and resources released");
         }
     };
 
@@ -111,9 +110,9 @@ namespace camera_interface
         {
             {
                 std::lock_guard<std::mutex> stats_lock(stats_mutex);
-                stats.capture_errors++;
+                stats.capture_errors++; // misra-8-20-1-event-counter
             }
-            log_warning("Cannot capture frame: V4L2 device is not open");
+            logging::warn("Cannot capture frame: V4L2 device is not open");
         }
         else
         {
@@ -126,7 +125,7 @@ namespace camera_interface
             {
                 {
                     std::lock_guard<std::mutex> stats_lock(stats_mutex);
-                    stats.capture_errors++;
+                    stats.capture_errors++; // misra-8-20-1-event-counter
                 }
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
             }
@@ -135,14 +134,15 @@ namespace camera_interface
                 // Update statistics
                 {
                     std::lock_guard<std::mutex> stats_lock(stats_mutex);
-                    stats.frames_captured++;
+                    stats.frames_captured++; // misra-8-20-1-event-counter
                 }
 
                 // Apply display rate throttling
                 {
                     std::lock_guard<std::mutex> lock(display_time_mutex);
                     const auto now = std::chrono::steady_clock::now();
-                    const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(now - last_display_time).count();
+                    const auto elapsed_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                        now - last_display_time).count();
                     const auto period_ms = static_cast<decltype(elapsed_ms)>(frame_period_ms);
 
                     if (elapsed_ms >= period_ms)
@@ -152,6 +152,9 @@ namespace camera_interface
                     else
                     {
                         // Sleep until it's time to display the next frame
+                        // MISRA Rule 4.1.3: period_ms in [1, 1000] (ctor: 1000U / fps or 33U); elapsed_ms in
+                        // [0, period_ms) (steady_clock monotonic, else branch), so period_ms - elapsed_ms is in [1, 1000].
+                        // codeql::misra_deviation_next_line(misra-4-1-3-safe-range)
                         std::this_thread::sleep_for(std::chrono::milliseconds(period_ms - elapsed_ms));
                         last_display_time = std::chrono::steady_clock::now();
                     }
@@ -186,26 +189,6 @@ namespace camera_interface
         std::lock_guard<std::mutex> lock(stats_mutex);
         stats.frames_captured = 0U;
         stats.capture_errors = 0U;
-        log_info("Statistics reset");
-    }
-
-
-    // Logging helpers
-
-    void V4L2CameraInterface::log_info(const std::string& message) const
-    {
-        std::cout << "[V4L2CameraInterface INFO] " << message << std::endl;
-    }
-
-
-    void V4L2CameraInterface::log_warning(const std::string& message) const
-    {
-        std::cerr << "[V4L2CameraInterface WARNING] " << message << std::endl;
-    }
-
-
-    void V4L2CameraInterface::log_error(const std::string& message) const
-    {
-        std::cerr << "[V4L2CameraInterface ERROR] " << message << std::endl;
+        logging::info("Statistics reset");
     }
 }

@@ -30,29 +30,6 @@
         <deviations-entry>
             <rule-id>RULE-4-1-3</rule-id>
             <query-id>cpp/misra/signed-integer-overflow</query-id>
-            <justification>Tool false positive. In chw_imagenet() and chw_01(), c * NET_H * NET_W is evaluated with c
-                bounded by the loop condition c &lt; 3 and NET_H, NET_W constexpr (AutoDrive::NET_H, AutoDrive::NET_W).
-                The maximum value is 2 * NET_H * NET_W (2 * 512 * 1024 = 1 048 576), far below INT_MAX. CodeQL does not
-                propagate the loop bound.
-            </justification>
-            <scope>modules/models/src/inference.cpp, channel offset c * NET_H * NET_W in the CHW conversion loops
-                only.
-            </scope>
-            <code-identifier>misra-4-1-3-chw-loop-bound</code-identifier>
-        </deviations-entry>
-        <deviations-entry>
-            <rule-id>RULE-4-1-3</rule-id>
-            <query-id>cpp/misra/signed-integer-overflow</query-id>
-            <justification>Tool false positive. C - 4 is evaluated only after the guard if (C &lt;= 4) return, so C is
-                in [5, INT64_MAX] and C - 4 is in [1, INT64_MAX - 4]; the int64_t subtraction cannot overflow or
-                underflow.
-            </justification>
-            <scope>modules/models/src/auto_speed.cpp, num_classes = C - 4 only.</scope>
-            <code-identifier>misra-4-1-3-autospeed-class-count</code-identifier>
-        </deviations-entry>
-        <deviations-entry>
-            <rule-id>RULE-4-1-3</rule-id>
-            <query-id>cpp/misra/signed-integer-overflow</query-id>
             <justification>The AutoSpeed output tensor has shape [1, C, N] (channel-major); element (k, n) is at data[k
                 * N + n] with 0 &lt;= k &lt; C and 0 &lt;= n &lt; N. Every index is at most C * N - 1, the element count
                 of the tensor allocated by ONNX Runtime, so it is representable in int64_t. 4 + c is at most C - 1
@@ -65,6 +42,35 @@
                 decode loop only.
             </scope>
             <code-identifier>misra-4-1-3-autospeed-tensor-index</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-4-1-3</rule-id>
+            <query-id>cpp/misra/signed-integer-overflow</query-id>
+            <justification>Tool false positive for signed integer arithmetic whose operand ranges are established in
+                the code. Applies only to an expression of +, - and * on signed integer operands (a single operation or
+                a chain such as a * b * c) where all of the following hold: (1) the range of every operand is
+                established within the same translation unit by one or more of: compile-time constants (constexpr or
+                literals); a loop condition on the enclosing loop; a guard that dominates the operation (the operation
+                is reached only on the branch where the guard holds, or after an early return or throw); a member
+                assigned only in the constructor from a bounded expression and not modified afterwards; or the
+                difference later - earlier of two std::chrono::steady_clock::now() values, where earlier is read before
+                later (steady_clock is monotonic, so the difference is &gt;= 0); (2) no operand depends on data from
+                outside the program (files, sensors, network, library-allocated buffers or shapes) except through such
+                a guard; (3) evaluating every intermediate and the final result with the extreme values of those ranges
+                gives a value representable in its type; (4) a comment at the site states the operand ranges and the
+                resulting range. CodeQL range analysis does not track loop bounds across expressions, dominating guards
+                in all cases, constructor-only members, or clock monotonicity. The reviewer verifies conditions (1)-(4)
+                for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: adding clamps or range checks changes control flow; widening the type
+                or moving the arithmetic into library code (for example std::chrono duration operators) hides the
+                operation from the query without changing it. Not covered: operands bounded only by assumptions about
+                external libraries or input data (use a dedicated deviation, for example
+                misra-4-1-3-autospeed-tensor-index), division, shifts, and expressions whose intermediate results are
+                not individually bounded. Those require a separate deviation or a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-4-1-3-safe-range</code-identifier>
         </deviations-entry>
         <deviations-entry>
             <rule-id>RULE-6-7-1</rule-id>
@@ -168,6 +174,29 @@
             <code-identifier>misra-8-20-1-size-bounded-increment</code-identifier>
         </deviations-entry>
         <deviations-entry>
+            <rule-id>RULE-8-20-1</rule-id>
+            <query-id>cpp/misra/unsigned-operation-with-constant-operands-wraps</query-id>
+            <justification>Wrap cannot occur within any realistic process lifetime for 64-bit event counters. Applies
+                only to an increment of an unsigned counter c where all of the following hold: (1) the operation is
+                ++ (prefix or postfix) or c += 1U, and c has type std::uint64_t (or another unsigned type of at least
+                64 bits); (2) c counts discrete events and is incremented at most once per event, and each increment is
+                part of a code path that cannot run more often than 10^9 times per second (for example it acquires a
+                mutex, performs I/O, or is driven by a sensor or frame rate), so reaching 2^64 takes at least 584 years
+                of uninterrupted operation; (3) c is used only for diagnostics or statistics (logging, reporting); it is
+                not used for indexing, control flow, timing or safety decisions. Even if a wrap occurred, unsigned wrap
+                is well defined and would only affect the reported statistic. The reviewer verifies conditions (1)-(3)
+                for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: a saturating increment (if (c &lt; UINT64_MAX) ++c) adds a branch and
+                changes control flow for a case that cannot occur; rewriting ++ as c += 1U is reported identically.
+                Not covered: counters narrower than 64 bits, counters incremented by more than 1, and counters whose
+                value influences control flow, indexing or safety decisions. These require a separate deviation or a
+                code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-8-20-1-event-counter</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
             <rule-id>RULE-0-0-2</rule-id>
             <query-id>cpp/misra/invariant-condition</query-id>
             <justification>Tool false positive for for-loop conditions. Applies only to the condition i &lt; B (or
@@ -188,17 +217,21 @@
             <justification>Tool false positive for conditions on runtime I/O state. Applies only where all of the
                 following hold: (1) the condition is a single call, optionally negated, to is_open(), good(), fail(),
                 bad() or eof(), or the contextual bool conversion, of a standard file stream object
-                (std::basic_ifstream, std::basic_ofstream or std::basic_fstream); (2) the stream was opened from a
-                path that is not a compile-time constant (for example a function parameter or a configuration value);
+                (std::basic_ifstream, std::basic_ofstream or std::basic_fstream), or a single call, optionally
+                negated, to isOpened() of a cv::VideoCapture object, or a local bool variable, optionally negated, to
+                which only the result of read() or grab() of a cv::VideoCapture is assigned (optionally combined
+                with &amp;&amp; and a check of the read frame such as !frame.empty()); (2) the stream or capture was opened from a
+                path or device index that is not a compile-time constant (for example a function parameter, a
+                configuration value, or a value parsed from one), or may have been released on an error path;
                 (3) the stream is a local object or a member that is not shared between threads. The result therefore
-                depends on the file system at run time, and both the true and the false paths are feasible. CodeQL
-                evaluates the condition as constant. The reviewer verifies conditions (1)-(3) for each site before
-                marking it.
+                depends on the file system or the attached devices at run time, and both the true and the false paths
+                are feasible. CodeQL evaluates the condition as constant. The reviewer verifies conditions (1)-(3) for
+                each site before marking it.
             </justification>
             <background>Alternatives rejected: removing the check changes control flow; rewriting it with a different
                 stream state query is not provably reported differently and changes the condition. Not covered:
-                conditions on streams opened from a constant path, or on any other library call; those require a
-                separate deviation or a code fix.
+                conditions on streams or captures opened from a constant path, or on any other library call; those
+                require a separate deviation or a code fix.
             </background>
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-0-0-2-runtime-io-state</code-identifier>
