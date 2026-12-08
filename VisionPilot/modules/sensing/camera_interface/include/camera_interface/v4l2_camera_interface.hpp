@@ -104,12 +104,6 @@ namespace camera_interface
         // Statistics tracking
         mutable std::mutex stats_mutex;
         CameraStats stats{};
-
-
-        // Logging helper
-        void log_info(const std::string& message) const;
-        void log_warning(const std::string& message) const;
-        void log_error(const std::string& message) const;
     };
 } // namespace v4l2_interface
 

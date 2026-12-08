@@ -8,11 +8,13 @@
 
 namespace camera_interface
 {
-    class FileInterface : public CameraInterface
+    class FileInterface : public CameraInterface // misra-4-1-2-explicit-copy-ops
     {
     public:
         FileInterface(const std::string& path, bool loop, bool realtime);
         ~FileInterface() override = default;
+        FileInterface(const FileInterface& other) = default;
+        FileInterface& operator=(const FileInterface& other) & = default;
 
         bool is_device_open() const override;
         cv::Mat get_latest_frame() override;

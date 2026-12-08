@@ -104,7 +104,7 @@ namespace visionpilot::models
             return out;
         }
         // MISRA Rule 4.1.3: C > 4 (guard above), so C - 4 is in [1, INT64_MAX - 4] (deviation below).
-        // codeql::misra_deviation_next_line(misra-4-1-3-autospeed-class-count)
+        // codeql::misra_deviation_next_line(misra-4-1-3-safe-range)
         const int num_classes = static_cast<int>(C - 4);
 
         // data[c * N + n] gives channel c for anchor n

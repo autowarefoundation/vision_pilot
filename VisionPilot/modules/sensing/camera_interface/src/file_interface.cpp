@@ -5,7 +5,7 @@
 namespace camera_interface
 {
     FileInterface::FileInterface(const std::string& path, bool loop, bool realtime)
-        : CameraInterface(), path_(path), loop_(loop), realtime_(realtime)
+        : CameraInterface(), path_(path), loop_(loop), realtime_(realtime) // misra-21-6-1-startup-alloc
     {
         if (cap_.open(path))
         {
@@ -38,8 +38,8 @@ namespace camera_interface
         {
             if (t0_.time_since_epoch().count() != 0)
             {
-                const auto elapsed = std::chrono::steady_clock::now() - t0_;
-                const auto rem = frame_period_ - elapsed;
+                const auto elapsed = std::chrono::steady_clock::now() - t0_; // misra-0-1-1-observed-object
+                const auto rem = frame_period_ - elapsed; // misra-0-1-1-observed-object
                 if (rem.count() > 0.0)
                 {
                     std::this_thread::sleep_for(rem);
@@ -48,7 +48,7 @@ namespace camera_interface
             t0_ = std::chrono::steady_clock::now();
         }
 
-        if (!ok)
+        if (!ok) // misra-0-0-2-runtime-io-state
         {
             frame = cv::Mat();
         }

@@ -34,7 +34,7 @@ namespace visionpilot::models
             for (int c = 0; c < 3; ++c)
             {
                 // MISRA Rule 4.1.3: c in [0, 2], so c * NET_H * NET_W <= 2 * NET_H * NET_W (deviation below).
-                // codeql::misra_deviation_next_line(misra-4-1-3-chw-loop-bound)
+                // codeql::misra_deviation_next_line(misra-4-1-3-safe-range)
                 float* dst = out.data() + c * NET_H * NET_W;
                 // const float* src = reinterpret_cast<const float*>(ch[c].data);
                 const float* src = ch[static_cast<std::size_t>(c)].ptr<float>(0);
@@ -58,11 +58,11 @@ namespace visionpilot::models
             for (int c = 0; c < 3; ++c)
             {
                 // MISRA Rule 4.1.3: c in [0, 2], so c * NET_H * NET_W <= 2 * NET_H * NET_W (deviation below).
-                // codeql::misra_deviation_begin(misra-4-1-3-chw-loop-bound)
+                // codeql::misra_deviation_begin(misra-4-1-3-safe-range)
                 static_cast<void>(std::copy_n(ch[static_cast<std::size_t>(c)].ptr<float>(0),
                                 NET_H * NET_W,
                                 out.data() + (c * NET_H * NET_W)));
-                // codeql::misra_deviation_end(misra-4-1-3-chw-loop-bound)
+                // codeql::misra_deviation_end(misra-4-1-3-safe-range)
             }
 
             return out;
