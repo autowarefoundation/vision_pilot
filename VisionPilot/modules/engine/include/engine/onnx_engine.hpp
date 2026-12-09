@@ -2,6 +2,7 @@
 #define VISIONPILOT_ONNX_ENGINE_HPP
 
 #include <onnxruntime_cxx_api.h>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <logging/logger.hpp>
@@ -10,18 +11,19 @@ namespace visionpilot::engine
 {
     // Configuration that governs how the engine creates sessions.
     // One EngineConfig instance is typically shared across all models in main().
+    // codeql::misra_deviation_next_line(misra-21-6-1-startup-alloc)
     struct Config
     {
         // Execution provider: "cpu" | "cuda" | "tensorrt"
-        std::string provider = "cpu";
+        std::string provider = "cpu"; // misra-21-6-1-startup-alloc
 
         // Used only when provider == "tensorrt"
-        std::string precision = "fp32"; // "fp32" | "fp16"
-        std::string cache_dir = "/tmp/visionpilot_trt_cache";
+        std::string precision = "fp32"; // "fp32" | "fp16"  misra-21-6-1-startup-alloc
+        std::string cache_dir = "/tmp/visionpilot_trt_cache"; // misra-21-6-1-startup-alloc
         double workspace_gb = 1.0;
 
         // GPU device index (cuda and tensorrt)
-        int device_id = 0;
+        std::int32_t device_id = 0;
     };
 
     // OnnxEngine owns the ORT environment and carries execution-provider config.
@@ -39,10 +41,11 @@ namespace visionpilot::engine
         // The cache_prefix distinguishes per-model TRT engine cache files.
         std::unique_ptr<Ort::Session> create_session(
             const std::string& model_path,
-            const std::string& cache_prefix = "model_") const;
+            const std::string& cache_prefix = "model_") const; // misra-21-6-1-startup-alloc
 
         // Read-only access to config (models may inspect provider, etc.)
-        const Config& config() const { return cfg_; }
+        const Config& config() const & { return cfg_; }
+        const Config& config() const && = delete;
 
     private:
         std::unique_ptr<Ort::Session> create_cpu_session(
