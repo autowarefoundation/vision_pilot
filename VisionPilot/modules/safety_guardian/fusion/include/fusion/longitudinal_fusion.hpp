@@ -36,6 +36,10 @@ struct CIPOFusionEstimate {
 //
 class LongitudinalFusion {
 public:
+    // Upper bound on n_particles, checked in the constructor. It bounds every per-frame
+    // particle buffer (misra-21-6-1-cycle-alloc).
+    static constexpr std::int32_t MAX_PARTICLES = 10000;
+
     struct Config {
         std::int32_t n_particles          = 500;
         float d_max_m              = 150.f;

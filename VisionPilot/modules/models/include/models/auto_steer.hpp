@@ -5,6 +5,7 @@
 #include <onnxruntime_cxx_api.h>
 
 #include <array>
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -33,11 +34,11 @@ namespace visionpilot::models
     class AutoSteer
     {
     public:
-        static constexpr int NET_H = 512;
-        static constexpr int NET_W = 1024;
-        static constexpr int CHW_SIZE = 3 * NET_H * NET_W;
+        static constexpr std::int32_t NET_H = 512;
+        static constexpr std::int32_t NET_W = 1024;
+        static constexpr std::int32_t CHW_SIZE = 3 * NET_H * NET_W;
 
-        AutoSteer(engine::OnnxEngine& engine, const std::string& model_path);
+        AutoSteer(const engine::OnnxEngine& engine, const std::string& model_path);
 
         // image_chw : float32 CHW buffer, CHW_SIZE elements, RGB [0, 1]
         AutoSteerOutput infer(float* image_chw);
