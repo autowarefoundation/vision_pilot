@@ -4,7 +4,6 @@
 
 #include <algorithm>
 #include <array>
-#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdio>
@@ -140,10 +139,10 @@ namespace visionpilot::models
             std::int32_t best_cls = 0;
             for (std::int32_t c = 0; c < num_classes; ++c)
             {
+                // The model's head already applies sigmoid, so the class channels are probabilities in [0, 1].
                 // MISRA Rule 4.1.3: index (4 + c) * N + n <= C * N - 1, the tensor size (deviation below).
-                // MISRA Dir 0.3.1: exp() -> +inf gives 1/inf = 0, the correct sigmoid limit.
                 // codeql::misra_deviation_next_line(misra-4-1-3-autospeed-tensor-index)
-                const float prob = 1.f / (1.f + std::exp(-data[((4 + c) * N) + n]));
+                const float prob = data[((4 + c) * N) + n];
                 if (prob > best_prob)
                 {
                     best_prob = prob;
