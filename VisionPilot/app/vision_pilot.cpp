@@ -125,7 +125,7 @@ int main()
         cv::Mat warped;
         cv::Mat resized;
         bool h_resized_set = false;
-        const cv::Size net_size(vm::AutoDrive::NET_W, vm::AutoDrive::NET_H);
+        const cv::Size net_size(static_cast<int>(vm::AutoDrive::NET_W), static_cast<int>(vm::AutoDrive::NET_H));
         cv::Mat H = load_matrix("H.yaml", "H"); // misra-21-6-1-startup-alloc
         while (true)
         {

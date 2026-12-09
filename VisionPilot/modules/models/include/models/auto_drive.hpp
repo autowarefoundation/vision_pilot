@@ -4,6 +4,7 @@
 #include <engine/onnx_engine.hpp>
 #include <onnxruntime_cxx_api.h>
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <vector>
@@ -34,13 +35,13 @@ namespace visionpilot::models
     class AutoDrive
     {
     public:
-        static constexpr int NET_H = 512;
-        static constexpr int NET_W = 1024;
-        static constexpr int CHW_SIZE = 3 * NET_H * NET_W;
+        static constexpr std::int32_t NET_H = 512;
+        static constexpr std::int32_t NET_W = 1024;
+        static constexpr std::int32_t CHW_SIZE = 3 * NET_H * NET_W;
 
         // engine  — shared OnnxEngine, must outlive this object
         // model_path — path to the AutoDrive .onnx file
-        AutoDrive(engine::OnnxEngine& engine, const std::string& model_path);
+        AutoDrive(const engine::OnnxEngine& engine, const std::string& model_path);
 
         // prev_chw, curr_chw : float32 CHW buffers, CHW_SIZE elements each
         AutoDriveOutput infer(float* prev_chw, float* curr_chw);
