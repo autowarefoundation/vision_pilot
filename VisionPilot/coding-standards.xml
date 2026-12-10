@@ -280,6 +280,28 @@
             <code-identifier>misra-0-0-2-runtime-io-state</code-identifier>
         </deviations-entry>
         <deviations-entry>
+            <rule-id>RULE-0-0-2</rule-id>
+            <query-id>cpp/misra/invariant-condition</query-id>
+            <justification>Tool false positive for conditions that are constant within one template instantiation.
+                Applies only where all of the following hold: (1) the condition is inside a function template or a
+                member of a class template; (2) its value depends only on template arguments (type traits, sizeof or
+                sizeof..., and constexpr functions of these) and on no runtime value; (3) at least one other
+                instantiation used in the program, or permitted by the template's static_assert constraints, gives the
+                condition the other value, so both outcomes are needed by the template as a whole. Selecting behaviour
+                by type at compile time is the purpose of such a condition; CodeQL analyses each instantiation
+                separately and reports the condition as invariant. The reviewer verifies conditions (1)-(3) for each
+                site before marking it.
+            </justification>
+            <background>Alternatives rejected: rewriting logical operators with std::conjunction / std::disjunction
+                leaves the condition constant per instantiation and the if constexpr branches still unreachable in
+                some instantiations; replacing the templates with per-type overloads duplicates code and changes the
+                API. Not covered: conditions involving runtime values, and conditions that have the same value in every
+                instantiation (those are real invariant conditions and require a code fix).
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-0-2-template-constant</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
             <rule-id>DIR-0-3-1</rule-id>
             <query-id>cpp/misra/possible-misuse-of-nan-floating-point-value</query-id>
             <justification>Tool false positive for NaN values that cannot occur. Applies only where the reviewer has
@@ -350,6 +372,28 @@
             <code-identifier>misra-0-1-1-scope-guard</code-identifier>
         </deviations-entry>
         <deviations-entry>
+            <rule-id>RULE-0-1-1</rule-id>
+            <query-id>cpp/misra/unnecessary-write-to-local-object</query-id>
+            <justification>Initialisation of a local object in a template whose value is observed in some
+                instantiations or on some paths only. Applies only where all of the following hold: (1) the
+                initialised value is observed (read, returned, passed or used in an initialiser) in at least one
+                instantiation used in the program, on its normal path; (2) it is unobserved only (a) in instantiations
+                where an if constexpr branch selected at compile time overwrites it, (b) in instantiations with an
+                empty parameter pack, where the loop or expansion that reads it has no iterations, or (c) on a path
+                where the operation is abandoned (for example a log record dropped because the queue is full);
+                (3) moving the initialisation into the branches or paths that use it would duplicate code, or change
+                the order or timing of evaluation (for example when a timestamp is taken). The reviewer verifies
+                conditions (1)-(3) for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: leaving the object uninitialised conflicts with the initialisation
+                rules and risks reads of indeterminate values; per-instantiation overloads duplicate code; reading a
+                clock or computing a value later changes timing. Not covered: writes whose value is not observed in any
+                instantiation or on any path; those require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-1-1-template-path</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
             <rule-id>RULE-0-2-4</rule-id>
             <query-id>cpp/misra/unused-limited-visibility-function</query-id>
             <justification>Tool false positive for private member functions reached only through member function
@@ -396,6 +440,25 @@
             </background>
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-7-0-2-dependent-bool</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-5-13-4</rule-id>
+            <query-id>cpp/misra/unsigned-integer-literals-not-appropriately-suffixed</query-id>
+            <justification>Tool false positive for sizeof... in templates. Applies only where all of the following
+                hold: (1) the reported location is a sizeof... (parameter pack size) expression, not an integer
+                literal written in the source; (2) the finding occurs in an instantiation where the pack is empty, so
+                the expression has the value 0 of type std::size_t; (3) no integer literal appears in the reported
+                source range. CodeQL reports the constant-folded value 0 as an octal literal without a U suffix, but
+                the source contains no literal to which a suffix could be added. The reviewer verifies conditions
+                (1)-(3) for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: a U suffix cannot be applied to sizeof...; adding an expression such as
+                + 0U only hides the operation from the query and introduces Rule 8.20.1 findings; removing the
+                zero-argument instantiation would change the public API (logging calls without arguments). Not
+                covered: integer literals written in the source, which require a U suffix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-5-13-4-pack-size</code-identifier>
         </deviations-entry>
         <deviations-entry>
             <rule-id>RULE-4-1-2</rule-id>

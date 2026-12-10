@@ -97,11 +97,11 @@ namespace logging
              std::vector<Warning> const& sourceWarnings) :
             acceleration{accel}, steering{steer}, warnings{}
         {
-            static_assert(std::is_enum<Warning>::value, "warnings must be an enum");
+            static_assert(std::is_enum<Warning>::value, "warnings must be an enum"); // misra-7-0-2-dependent-bool
             warnings.reserve(sourceWarnings.size());
             for (Warning const w : sourceWarnings)
             {
-                warnings.push_back(toWarning(static_cast<std::underlying_type_t<Warning>>(w)));
+                warnings.push_back(toWarning(static_cast<std::uint32_t>(static_cast<std::underlying_type_t<Warning>>(w))));
             }
         }
     };

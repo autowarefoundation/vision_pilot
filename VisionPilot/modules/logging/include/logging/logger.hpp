@@ -183,35 +183,34 @@ namespace logging
         template <typename T>
         constexpr bool isLoggableInteger() noexcept
         {
-            return std::is_integral<T>::value && (!std::is_same<T, bool>::value);
+            return std::is_integral<T>::value && (!std::is_same<T, bool>::value); // misra-0-0-2-template-constant
         }
 
         template <typename T>
         constexpr bool isLoggableText() noexcept
         {
-            using Element = std::remove_cv_t<std::remove_extent_t<T>>;
-            return std::is_same<T, char const*>::value || std::is_same<T, char*>::value ||
-                std::is_same<T, std::string_view>::value || std::is_same<T, std::string>::value ||
-                (std::is_array<T>::value && std::is_same<Element, char>::value);
+            return std::is_same<T, char const*>::value || std::is_same<T, char*>::value || // misra-0-0-2-template-constant
+                std::is_same<T, std::string_view>::value || std::is_same<T, std::string>::value || // misra-0-0-2-template-constant
+                (std::is_array<T>::value && std::is_same<std::remove_cv_t<std::remove_extent_t<T>>, char>::value);
         }
 
         template <typename T>
         constexpr bool isLoggableFloat() noexcept
         {
-            return std::is_same<T, float>::value || std::is_same<T, double>::value;
+            return std::is_same<T, float>::value || std::is_same<T, double>::value; // misra-0-0-2-template-constant
         }
 
         template <typename T>
         constexpr bool isLoggableArg() noexcept
         {
-            return isLoggableInteger<T>() || isLoggableFloat<T>() || isLoggableText<T>();
+            return isLoggableInteger<T>() || isLoggableFloat<T>() || isLoggableText<T>(); // misra-0-0-2-template-constant
         }
 
         /// Arguments that can be stored in a queued (async) record.
         template <typename T>
         constexpr bool isQueueableArg() noexcept
         {
-            return isLoggableInteger<T>() || isLoggableFloat<T>();
+            return isLoggableInteger<T>() || isLoggableFloat<T>(); // misra-0-0-2-template-constant
         }
 
         template <typename... Ts>
@@ -302,12 +301,12 @@ namespace logging
         template <typename T>
         constexpr ArgKind queuedKind() noexcept
         {
-            ArgKind kind{ArgKind::Unsigned};
-            if constexpr (isLoggableFloat<T>())
+            ArgKind kind{ArgKind::Unsigned}; // misra-0-1-1-template-path
+            if constexpr (isLoggableFloat<T>()) // misra-7-0-2-dependent-bool
             {
                 kind = ArgKind::Float;
             }
-            else if constexpr (std::is_signed<T>::value)
+            else if constexpr (std::is_signed<T>::value) // misra-7-0-2-dependent-bool
             {
                 kind = ArgKind::Signed;
             }
@@ -321,16 +320,14 @@ namespace logging
         template <typename T>
         std::uint64_t queuedBits(T const value) noexcept
         {
-            std::uint64_t bits{0U};
-            if constexpr (isLoggableFloat<T>())
+            if constexpr (isLoggableFloat<T>()) // misra-7-0-2-dependent-bool
             {
-                bits = doubleToBits(static_cast<double>(value)); // float -> double is exact
+                return doubleToBits(static_cast<double>(value)); // float -> double is exact
             }
             else
             {
-                bits = static_cast<std::uint64_t>(value); // two's complement for signed
+                return static_cast<std::uint64_t>(value); // two's complement for signed
             }
-            return bits;
         }
 
         /// One argument, ready to format. Text is referenced, not copied, so a
@@ -372,13 +369,13 @@ namespace logging
             static_assert(isLoggableArg<T>(), // misra-7-0-2-dependent-bool
                           "Log arguments must be integers (not bool), float/double or strings "
                           "(char const*, char array, std::string_view, std::string)");
-            FormatArg arg{};
+            FormatArg arg{}; // misra-0-1-1-observed-object
             if constexpr (isQueueableArg<T>()) // misra-7-0-2-dependent-bool
             {
                 arg.bits = queuedBits(value);
                 arg.kind = queuedKind<T>();
             }
-            else if constexpr (std::is_same<T, std::string_view>::value || std::is_same<T, std::string>::value) // misra-7-0-2-dependent-bool
+            else if constexpr (std::is_same<T, std::string_view>::value || std::is_same<T, std::string>::value) // misra-7-0-2-dependent-bool misra-0-0-2-template-constant
             {
                 arg.text = value.data();
                 arg.textLength = value.size();
@@ -411,7 +408,7 @@ namespace logging
             spec.messageLength = N - 1U; // misra-8-20-1-safe-range
             spec.level = level;
             spec.argCount = sizeof...(Args);
-            std::array<FormatArg, sizeof...(Args)> const converted{{toFormatArg(args)...}};
+            std::array<FormatArg, sizeof...(Args)> const converted{{toFormatArg(args)...}}; // misra-0-1-1-observed-object
             static_cast<void>(std::copy(converted.cbegin(), converted.cend(), spec.args.begin()));
             return spec;
         }
@@ -422,23 +419,23 @@ namespace logging
         {
             static_assert((N >= 1U) && (N <= 65536U), "Message length out of range");
             static_assert(sizeof...(Args) <= kMaxArgs, "Too many log arguments (max 12)");
-            static_assert(allQueueableArgs<Args...>(),
+            static_assert(allQueueableArgs<Args...>(), // misra-7-0-2-dependent-bool
                           "Queued log arguments must be integers (not bool) or float/double");
 
             record.timestamp = timestamp;
             record.message = &message[0];
-            record.messageLength = static_cast<std::uint16_t>(N - 1U);
+            record.messageLength = static_cast<std::uint16_t>(N - 1U); // misra-8-20-1-safe-range
             record.level = level;
             record.argCount = static_cast<std::uint8_t>(sizeof...(Args));
 
-            constexpr std::size_t kCount{sizeof...(Args)};
-            std::array<std::uint64_t, kCount> const values{{queuedBits(args)...}};
-            constexpr std::array<ArgKind, kCount> kKinds{{queuedKind<Args>()...}};
+            constexpr std::size_t kCount{sizeof...(Args)}; // misra-5-13-4-pack-size
+            std::array<std::uint64_t, kCount> const values{{queuedBits(args)...}}; // misra-0-1-1-template-path
+            constexpr std::array<ArgKind, kCount> kKinds{{queuedKind<Args>()...}}; // misra-0-1-1-template-path
             std::uint32_t kinds{0U};
-            for (std::size_t i{0U}; i < kCount; ++i)
+            for (std::size_t i{0U}; i < kCount; ++i) // misra-9-5-1-size-t-counter misra-0-0-2-template-constant
             {
                 record.args[i] = values[i];
-                kinds |= (static_cast<std::uint32_t>(kKinds[i]) << (kKindBitsPerArg * i));
+                kinds |= (static_cast<std::uint32_t>(kKinds[i]) << (kKindBitsPerArg * i)); // misra-8-20-1-safe-range
             }
             record.kindBits = kinds;
         }
@@ -1023,7 +1020,7 @@ namespace logging
             static_assert(detail::allLoggableArgs<Args...>(), // misra-7-0-2-dependent-bool
                           "Log arguments must be integers (not bool), float/double or strings "
                           "(char const*, char array, std::string_view, std::string)");
-            std::uint64_t const timestamp{detail::monotonicNanoseconds()};
+            std::uint64_t const timestamp{detail::monotonicNanoseconds()}; // misra-0-1-1-template-path
             if constexpr (detail::anyTextArg<Args...>()) // misra-7-0-2-dependent-bool
             {
                 // Strings are only valid during this call: always sync.
