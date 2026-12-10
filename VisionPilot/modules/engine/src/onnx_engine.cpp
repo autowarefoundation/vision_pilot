@@ -20,6 +20,10 @@ namespace visionpilot::engine
             logging::info("[OnnxEngine] provider={}  device={}  precision={}  workspace={:.1}GB  cache={}",
                           cfg_.provider.c_str(), cfg_.device_id, cfg_.precision.c_str(),
                           cfg_.workspace_gb, cfg_.cache_dir.c_str());
+        else if (cfg_.provider == "tenstorrent")
+            logging::info("[OnnxEngine] provider={}  url={}  timeout={}ms  stream={}  format={}",
+                          cfg_.provider.c_str(), cfg_.tt_url.c_str(), cfg_.tt_timeout_ms,
+                          cfg_.tt_stream_id.c_str(), cfg_.tt_image_format.c_str());
         else
             logging::info("[OnnxEngine] provider={}", cfg_.provider.c_str());
     }
@@ -42,9 +46,15 @@ namespace visionpilot::engine
         {
             return create_tensorrt_session(model_path, cache_prefix);
         }
+        if (cfg_.provider == "tenstorrent")
+        {
+            throw std::runtime_error(
+                "[OnnxEngine] provider='tenstorrent' runs via TenstorrentClient in "
+                "InferencePipeline rather than an ONNX Runtime session");
+        }
         throw std::runtime_error(
             "[OnnxEngine] Unknown provider '" + cfg_.provider +
-            "'. Valid: cpu | cuda | tensorrt");
+            "'. Valid: cpu | cuda | tensorrt | tenstorrent");
     }
 
     // ─── CPU ─────────────────────────────────────────────────────────────────────

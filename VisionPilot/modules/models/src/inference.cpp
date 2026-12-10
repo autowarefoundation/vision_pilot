@@ -116,10 +116,19 @@ namespace visionpilot::models
     void LatencyStats::reset() { *this = {}; }
 
     InferencePipeline::InferencePipeline(const engine::OnnxEngine& engine, const Config& cfg)
-        : auto_drive_(engine, find_model("autodrive_" + cfg.precision + ".onnx"))
-          , auto_steer_(engine, find_model("autosteer_" + cfg.precision + ".onnx"))
-          , auto_speed_(engine, find_model("autospeed_" + cfg.precision + ".onnx"))
     {
+        if (engine.config().provider == "tenstorrent")
+        {
+            tt_client_.emplace(engine.config());
+            tt_stream_reset_ = true;
+        }
+        else
+        {
+            auto_drive_.emplace(engine, find_model("autodrive_" + cfg.precision + ".onnx"));
+            auto_steer_.emplace(engine, find_model("autosteer_" + cfg.precision + ".onnx"));
+            auto_speed_.emplace(engine, find_model("autospeed_" + cfg.precision + ".onnx"));
+        }
+
         fusion::LongitudinalFusion::Config lc;
         lc.debug = cfg.fusion_debug;
         long_fusion_ = fusion::LongitudinalFusion{lc};
@@ -166,14 +175,73 @@ namespace visionpilot::models
         using Clock = std::chrono::steady_clock;
         using Ms = std::chrono::duration<double, std::milli>;
 
-        // Two-frame buffer is warped (for AutoDrive only)
-        prev_frame_ = curr_frame_.empty() ? warped.clone() : curr_frame_;
-        curr_frame_ = warped.clone();
         // Saturating increment: the check is false only at UINT64_MAX, never reached in practice.
         if ((frame_count_ + 1U) > frame_count_)
         {
             frame_count_ += 1U;
         }
+
+        if (tt_client_.has_value())
+        {
+            auto t_wall = Clock::now();
+            const engine::TenstorrentFrameResult tt_res =
+                tt_client_->infer(warped, resized, tt_stream_reset_);
+            tt_stream_reset_ = false;
+            const double ms_wall = Ms(Clock::now() - t_wall).count();
+
+            if (!tt_res.auto_drive.ready)
+            {
+                frame_buf_count_ = 1;
+                return std::nullopt;
+            }
+            frame_buf_count_ = 2;
+
+            AutoDriveOutput res_drive;
+            res_drive.dist_normalized = tt_res.auto_drive.dist_normalized;
+            res_drive.curvature_raw = tt_res.auto_drive.curvature_raw;
+            res_drive.flag_prob = tt_res.auto_drive.flag_prob;
+            res_drive.valid = tt_res.auto_drive.valid;
+
+            AutoSteerOutput res_steer;
+            res_steer.xp = tt_res.auto_steer.xp;
+            res_steer.h_vector = tt_res.auto_steer.h_vector;
+            res_steer.valid = tt_res.auto_steer.valid;
+
+            AutoSpeedOutput res_speed;
+            res_speed.detections.reserve(tt_res.auto_speed.detections.size());
+            for (const auto& d : tt_res.auto_speed.detections)
+            {
+                Detection det;
+                det.x1 = d.x1;
+                det.y1 = d.y1;
+                det.x2 = d.x2;
+                det.y2 = d.y2;
+                det.score = d.score;
+                det.class_id = d.class_id;
+                res_speed.detections.push_back(det);
+            }
+            res_speed.valid = tt_res.auto_speed.valid;
+
+            InferenceFrameResult out;
+            out.frame_id = frame_count_;
+            out.wall_ms = ms_wall;
+            out.pre_ms = 0.0;
+            out.ad_ms = tt_res.device_ms;
+            out.as_ms = 0.0;
+            out.asp_ms = 0.0;
+            out.auto_drive = res_drive;
+            out.auto_steer = res_steer;
+            out.auto_speed = res_speed;
+            out.cipo = long_fusion_.update(res_drive, res_speed, warped);
+            out.lateral = lat_fusion_.update(res_steer, res_drive);
+
+            stats_.update(0.0, tt_res.device_ms, 0.0, 0.0, ms_wall);
+            return out;
+        }
+
+        // Two-frame buffer is warped (for AutoDrive only)
+        prev_frame_ = curr_frame_.empty() ? warped.clone() : curr_frame_;
+        curr_frame_ = warped.clone();
         if (frame_buf_count_ < 1)
         {
             frame_buf_count_ = 1;
@@ -196,19 +264,19 @@ namespace visionpilot::models
         auto f_drive = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
         {
             auto t = Clock::now();
-            auto r = auto_drive_.infer(prev_imn.data(), curr_imn.data());
+            auto r = auto_drive_->infer(prev_imn.data(), curr_imn.data());
             return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
         });
         auto f_steer = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
         {
             auto t = Clock::now();
-            auto r = auto_steer_.infer(curr_01_as.data());
+            auto r = auto_steer_->infer(curr_01_as.data());
             return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
         });
         auto f_speed = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
         {
             auto t = Clock::now();
-            auto r = auto_speed_.infer(curr_01_asp.data());
+            auto r = auto_speed_->infer(curr_01_asp.data());
             return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
         });
 
@@ -246,6 +314,7 @@ namespace visionpilot::models
         curr_frame_.release();
         frame_buf_count_ = 0;
         frame_count_ = 0;
+        tt_stream_reset_ = true;
         stats_.reset();
         long_fusion_.reset();
         lat_fusion_.reset();
