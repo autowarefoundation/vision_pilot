@@ -97,11 +97,11 @@ namespace logging
              std::vector<Warning> const& sourceWarnings) :
             acceleration{accel}, steering{steer}, warnings{}
         {
-            static_assert(std::is_enum<Warning>::value, "warnings must be an enum");
+            static_assert(std::is_enum<Warning>::value, "warnings must be an enum"); // misra-7-0-2-dependent-bool
             warnings.reserve(sourceWarnings.size());
             for (Warning const w : sourceWarnings)
             {
-                warnings.push_back(toWarning(static_cast<std::underlying_type_t<Warning>>(w)));
+                warnings.push_back(toWarning(static_cast<std::uint32_t>(static_cast<std::underlying_type_t<Warning>>(w))));
             }
         }
     };
@@ -230,8 +230,8 @@ namespace logging
     public:
         // Open a Rerun recording that streams to `rrd_path` (created/truncated).
         // `app_id` names the application in the Rerun viewer.
-        static void init(const std::string& rrd_path = "visionpilot.rrd",
-                         const std::string& app_id = "visionpilot");
+        static void init(const std::string& rrd_path = "visionpilot.rrd", // misra-21-6-1-startup-alloc
+                         const std::string& app_id = "visionpilot"); // misra-21-6-1-startup-alloc
 
         // Log everything for a single frame in one call.
         // Timeline is set once, all entities share it.

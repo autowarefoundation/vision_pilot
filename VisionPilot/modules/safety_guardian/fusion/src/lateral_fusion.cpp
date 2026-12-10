@@ -544,7 +544,7 @@ std::size_t LateralFusion::next_resample_index(const std::vector<float>& cs, std
     const std::size_t last = n - 1U;
     std::size_t k = j;
     while ((k < last) && (cs[k] < thr)) {
-        ++k; // misra-8-20-1-size-bounded-increment
+        ++k; // misra-8-20-1-safe-range
     }
     return k;
 }

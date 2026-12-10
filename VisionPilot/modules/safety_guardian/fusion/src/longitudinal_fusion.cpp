@@ -335,7 +335,7 @@ void LongitudinalFusion::resample()
     for (std::size_t i = 0U; i < N; ++i) { // misra-9-5-1-size-t-counter
         const float thr = u0 + (static_cast<float>(i) / static_cast<float>(N));
         while (((j + 1U) < N) && (cs[j] < thr)) {
-            ++j; // misra-8-20-1-size-bounded-increment
+            ++j; // misra-8-20-1-safe-range
         }
         np.push_back({particles_[j].distance_m, particles_[j].velocity_ms, 0.f});
     }

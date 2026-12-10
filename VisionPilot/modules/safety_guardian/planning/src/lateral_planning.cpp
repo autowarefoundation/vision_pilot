@@ -222,7 +222,7 @@ namespace planning
         std::vector<double> result; // misra-0-1-1-observed-object misra-21-6-1-cycle-alloc
         for (std::size_t i = 0U; i < (N - 1U); i++) // misra-9-5-1-size-t-counter misra-0-0-2-loop-condition
         {
-            result.push_back(solution.x[delta_start + i]); // misra-8-20-1-offset-index
+            result.push_back(solution.x[delta_start + i]); // misra-8-20-1-safe-range
         }
 
         return result;
