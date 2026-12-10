@@ -59,13 +59,13 @@ namespace logging
         : enqueuePosition_{0U}, dropped_{0U}, orderTimeouts_{0U},
           minimumLevel_{static_cast<std::uint8_t>(LogLevel::Info)}, modes_{}, stopRequested_{false},
           lock_{}, dequeuePosition_{0U}, reportedDrops_{0U}, line_{}, batch_{}, batchLength_{0U},
-          console_{}, sink_{&console_}, worker_{}
+          console_{}, sink_{&console_}, worker_{} // misra-21-6-1-bounded-worker
     {
         std::size_t index{0U};
         for (Slot& slot : slots_)
         {
             slot.sequence.store(index, std::memory_order_relaxed);
-            ++index;
+            ++index; // misra-8-20-1-safe-range
         }
         modes_[static_cast<std::size_t>(LogLevel::Info)].store(static_cast<std::uint8_t>(Mode::Async),
                                                                std::memory_order_relaxed);
@@ -74,7 +74,7 @@ namespace logging
         modes_[static_cast<std::size_t>(LogLevel::Error)].store(static_cast<std::uint8_t>(Mode::Sync),
                                                                 std::memory_order_relaxed);
         // Starting a thread synchronises with it, so everything above is visible.
-        worker_ = std::thread{[this]() noexcept { backgroundLoop(); }};
+        worker_ = std::thread{[this]() noexcept { backgroundLoop(); }}; // misra-21-6-1-bounded-worker
     }
 
     Logger::~Logger()
@@ -89,7 +89,7 @@ namespace logging
 
     void Logger::setSink(LogSink& sink) noexcept
     {
-        detail::LockGuard const guard{lock_};
+        detail::LockGuard const guard{lock_}; // misra-0-1-1-scope-guard
         static_cast<void>(drainLocked(kQueueCapacity)); // queued records go to the old sink
         flushBatchLocked();
         sink_ = &sink;
@@ -102,14 +102,14 @@ namespace logging
 
     void Logger::flush() noexcept
     {
-        detail::LockGuard const guard{lock_};
+        detail::LockGuard const guard{lock_}; // misra-0-1-1-scope-guard
         static_cast<void>(drainLocked(kQueueCapacity));
         flushBatchLocked();
     }
 
-    void Logger::writeSync(detail::LineSpec const& spec) noexcept
+    void Logger::writeSync(detail::LineSpec const& spec) noexcept // misra-0-2-4-template-call-chain
     {
-        detail::LockGuard const guard{lock_};
+        detail::LockGuard const guard{lock_}; // misra-0-1-1-scope-guard
 
         // Every async record claimed before this point must be written first, so
         // output keeps call order. Records claimed later may follow.
@@ -152,7 +152,7 @@ namespace logging
     /// only for this chunk so a sync caller never waits behind more than one.
     std::size_t Logger::drainChunk() noexcept
     {
-        detail::LockGuard const guard{lock_};
+        detail::LockGuard const guard{lock_}; // misra-0-1-1-scope-guard
         std::size_t const written{drainLocked(kDrainChunk)};
         flushBatchLocked();
         return written;
@@ -167,7 +167,7 @@ namespace logging
             more = writeNextLocked();
             if (more)
             {
-                ++processed;
+                ++processed; // misra-8-20-1-safe-range
             }
         }
         reportDropsLocked();
@@ -194,8 +194,8 @@ namespace logging
         if (sequence == (dequeuePosition_ + 1U))
         {
             out = slot.record; // copy out, then free the slot immediately
-            slot.sequence.store(dequeuePosition_ + kQueueCapacity, std::memory_order_release);
-            ++dequeuePosition_;
+            slot.sequence.store(dequeuePosition_ + kQueueCapacity, std::memory_order_release); // misra-8-20-1-modular-counter
+            ++dequeuePosition_; // misra-8-20-1-modular-counter
             success = true;
         }
         return success;
@@ -209,7 +209,7 @@ namespace logging
             line_.reset();
             detail::appendLevel(line_, LogLevel::Warn);
             line_.appendLiteral(" logger: ");
-            line_.appendUnsigned(static_cast<std::uint64_t>(total - reportedDrops_));
+            line_.appendUnsigned(static_cast<std::uint64_t>(total - reportedDrops_)); // misra-8-20-1-modular-counter
             line_.appendLiteral(" records dropped (queue full)");
             line_.finish();
             emitLineLocked();
@@ -227,7 +227,7 @@ namespace logging
         char const* const data{line_.data()};
         static_cast<void>(std::copy_n(data, length,
                                       std::next(batch_.begin(), static_cast<std::ptrdiff_t>(batchLength_))));
-        batchLength_ += length;
+        batchLength_ += length; // guard above; length <= kLineCapacity  misra-8-20-1-documented-bound
     }
 
     void Logger::flushBatchLocked() noexcept
@@ -256,7 +256,7 @@ namespace logging
             ssize_t const result{::write(STDOUT_FILENO, &data[written], length - written)};
             if (result > 0)
             {
-                written += static_cast<std::size_t>(result);
+                written += static_cast<std::size_t>(result); // POSIX: 0 < result <= length - written  misra-8-20-1-documented-bound
             }
             else if ((result < 0) && (errno == EINTR))
             {

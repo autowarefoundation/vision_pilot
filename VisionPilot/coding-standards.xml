@@ -10,6 +10,11 @@
                 parameter. No integral or arithmetic use of bool occurs. Avoiding std::make_unique would require raw new
                 (Rule 21.6.2).
             </justification>
+            <background>Alternatives rejected: constructing the object with raw new violates Rule 21.6.2; passing the
+                value through a non-forwarding wrapper adds a copy and changes the code structure. Not covered: an
+                actual conversion of bool to a non-bool type (for example an integral or arithmetic use of bool).
+            </background>
+            <scope>Any module, at std::make_unique calls marked with this code identifier only.</scope>
             <code-identifier>misra-7-0-1-make-unique-bool-fwd</code-identifier>
         </deviations-entry>
         <deviations-entry>
@@ -122,57 +127,8 @@
                 against a loop-invariant bound in the condition, incremented by ++ only, and not modified in the loop
                 body. The query does not resolve the std::size_t typedef to its underlying integer type.
             </justification>
-            <scope>for loops with a std::size_t counter in modules/safety_guardian/planning/src/lateral_planning.cpp and
-                planning.cpp, modules/safety_guardian/fusion/src/lateral_fusion.cpp and
-                longitudinal_fusion.cpp, and modules/models/src/auto_drive.cpp, auto_steer.cpp and auto_speed.cpp
-                only.
-            </scope>
+            <scope>Any module, at for loops marked with this code identifier only.</scope>
             <code-identifier>misra-9-5-1-size-t-counter</code-identifier>
-        </deviations-entry>
-        <deviations-entry>
-            <rule-id>RULE-8-20-1</rule-id>
-            <query-id>cpp/misra/unsigned-operation-with-constant-operands-wraps</query-id>
-            <justification>Tool false positive for bounded offset indexing. Applies only to an unsigned addition offset
-                + i (or i + offset) where all of the following hold: (1) the operator is + (no -, * or compound
-                arithmetic); (2) offset is a constant expression (constexpr variable or literal); (3) i is the loop
-                counter of the enclosing for loop, is not modified in the loop body, and is bounded by a loop condition
-                i &lt; B (or i &lt;= B) where B is a constant expression; (4) the maximum value offset + B (respectively
-                offset + B - 1 for &lt;) is less than or equal to the size of the indexed container or array, and
-                therefore far below the maximum value of the unsigned type, so the addition cannot wrap. CodeQL does not
-                propagate the loop bound to the addition. The reviewer verifies conditions (1)-(4) for each site before
-                marking it.
-            </justification>
-            <background>Alternatives rejected: rewriting each loop to iterate directly over the offset range removes the
-                addition but changes the loop bounds and the meaning of the counter (control-flow change); adding a
-                runtime check would add an unreachable branch. Additions that do not satisfy all conditions (for example
-                a subtraction such as s - 1U, a runtime-sized offset, or a counter bounded by a runtime value) are not
-                covered and require a separate deviation or a code fix.
-            </background>
-            <scope>Any module, at sites marked with this code identifier only.</scope>
-            <code-identifier>misra-8-20-1-offset-index</code-identifier>
-        </deviations-entry>
-        <deviations-entry>
-            <rule-id>RULE-8-20-1</rule-id>
-            <query-id>cpp/misra/unsigned-operation-with-constant-operands-wraps</query-id>
-            <justification>Tool false positive for size-bounded counter increments. Applies only to an increment of an
-                unsigned counter c where all of the following hold: (1) the operation is ++ (prefix or postfix) or
-                c += 1U, and c has type std::size_t or the size_type of container X; (2) within the same function, on
-                every path that reaches the increment, c &lt; X.size() is established beforehand: by a guard that
-                throws or returns otherwise, or by resetting c to 0U after an earlier check that X is non-empty;
-                (3) neither c nor X is modified between that point and the increment (no assignment to c, no
-                insertion, erase, clear or resize of X), and neither is accessed concurrently. Hence
-                c + 1 &lt;= X.size() &lt;= X.max_size() &lt;= the maximum value of std::size_t, so the increment
-                cannot wrap. CodeQL range analysis does not track member variables or runtime container sizes. The
-                reviewer verifies conditions (1)-(3) for each site before marking it.
-            </justification>
-            <background>Alternatives rejected: rewriting ++ as c += 1U or c = c + 1U is reported identically; an
-                explicit comparison against SIZE_MAX adds an unreachable branch; modulo indexing changes behaviour.
-                Not covered: decrements, increments by anything other than 1, counters whose bound comes from a class
-                invariant or an earlier call instead of a check in the same function, and counters not bounded by a
-                container size. These require a separate deviation or a code fix.
-            </background>
-            <scope>Any module, at sites marked with this code identifier only.</scope>
-            <code-identifier>misra-8-20-1-size-bounded-increment</code-identifier>
         </deviations-entry>
         <deviations-entry>
             <rule-id>RULE-8-20-1</rule-id>
@@ -196,6 +152,92 @@
             </background>
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-8-20-1-event-counter</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-8-20-1</rule-id>
+            <query-id>cpp/misra/unsigned-operation-with-constant-operands-wraps</query-id>
+            <justification>Tool false positive for unsigned arithmetic whose operand ranges are established in the
+                same function. Applies only to a single +, -, *, ++ or += operation on unsigned integer operands where
+                all of the following hold: (1) the range of every operand is established within the same function by
+                one or more of: (a) a constant expression (constexpr variable, literal, template argument or sizeof);
+                (b) the condition of the enclosing loop; (c) a guard that dominates the operation, including a local
+                const bool initialised from the guard expression, or a local variable that is set only on the branch
+                where the guard holds; (d) the value range of an unsigned type narrower than the operation type, for a
+                variable assigned in the same function only from an expression of that type; (e) the iteration count
+                of a range-based for loop over an array or std::array of constant size, for a counter initialised to 0
+                before the loop and incremented once per iteration; (2) no operand range depends on a class invariant,
+                a precondition of the caller, a value set in another function, or the result of an external library
+                or operating-system call; (3) evaluating the operation with the extreme values of those ranges gives a
+                value representable in the operation type, so no wrap occurs. CodeQL range analysis does not track
+                loop bounds, guards held in local variables, or narrower source types across expressions. The
+                reviewer verifies conditions (1)-(3) for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: adding a range check or saturating arithmetic adds an unreachable branch
+                (Rule 0.0.1) and changes control flow; widening types or moving the arithmetic into a library call
+                hides the operation from the query without changing it; rewriting ++ as += 1U or x = x + 1U is reported
+                identically. Not covered: operations whose bound comes from a class invariant, a caller precondition,
+                another function, an external call, or a mathematical property of the algorithm (for example the
+                number of decimal digits of a value), and operations that are intended to wrap (see
+                misra-8-20-1-modular-counter). Those require a separate deviation or a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-8-20-1-safe-range</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-8-20-1</rule-id>
+            <query-id>cpp/misra/unsigned-operation-with-constant-operands-wraps</query-id>
+            <justification>Intended modular arithmetic on ring-buffer position counters and monotonically increasing
+                event counters. Unsigned arithmetic is defined modulo 2^N ([basic.fundamental]) and the algorithm is
+                designed for it. Applies only where all of the following hold: (1) the operands are std::size_t (or
+                wider unsigned) counters that only advance (++ or assignment of counter + constant) and are never
+                decremented; (2) every use of a counter is one of: indexing via counter &amp; (C - 1U), where C is the
+                buffer capacity and a static_assert ensures C is a power of two (so 2^N is a multiple of C and the
+                index sequence is continuous across a wrap); an equality or inequality comparison (== or !=) of two
+                counters, or of a counter with counter + constant; or a difference a - b whose true signed distance
+                lies within -2^(N-1) .. 2^(N-1) - 1 and is interpreted accordingly (for example a value above a
+                half-range constant is treated as negative, or the distance is known to be non-negative); (3) no
+                ordering comparison (&lt;, &lt;=, &gt;, &gt;=) is applied directly to raw counter values; (4) the counters
+                are accessed only through std::atomic or under the lock that protects them. Under these conditions the
+                result is correct whether or not a wrap has occurred. The reviewer verifies conditions (1)-(4) for each
+                site before marking it.
+            </justification>
+            <background>The logger queue is a bounded multi-producer queue (Vyukov) whose sequence numbers are defined
+                modulo 2^N. 64-bit counters wrap only after about 584 years at 10^9 operations per second, but
+                correctness does not depend on that. Alternatives rejected: resetting counters before they wrap requires
+                stopping all producers (adds locking to the lock-free path and changes timing); saturating arithmetic
+                breaks the sequence comparison; narrower counters with explicit modulo change the algorithm. Not
+                covered: counters compared with &lt; or &gt;, counters indexing a buffer whose capacity is not a power
+                of two, and counters that can advance by 2^(N-1) or more between two compared reads. Those require a
+                separate deviation or a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-8-20-1-modular-counter</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-8-20-1</rule-id>
+            <query-id>cpp/misra/unsigned-operation-with-constant-operands-wraps</query-id>
+            <justification>Unsigned arithmetic whose operand ranges are bounded by a documented invariant that CodeQL
+                range analysis cannot follow. Applies only to a single +, -, ++ or += operation on unsigned integer
+                operands where all of the following hold: (1) the bound of every operand comes from one of: (a) a class
+                invariant maintained by every member function that writes the operand; (b) the documented contract of
+                the only callers of the function; (c) the documented postcondition of another function in the same
+                module; (d) a guarantee of the ISO C++ standard or POSIX (for example 0 &lt; result &lt;= count for a
+                successful write()); (e) a mathematical property of the value (for example the number of decimal
+                digits of a 64-bit value, or the decimal exponent of a finite double); (2) an end-of-line comment at
+                the site states the bound and where it is established; (3) evaluating the operation with the extreme
+                values of those bounds gives a value far below the maximum of the operation type, so no wrap occurs.
+                The reviewer verifies conditions (1)-(3) for each site before marking it, and re-verifies them when the
+                code that establishes the bound changes.
+            </justification>
+            <background>Alternatives rejected: a range check or saturating arithmetic adds an unreachable branch
+                (Rule 0.0.1) and changes control flow; restructuring the code so that the bound is local changes the
+                algorithm or the API; rewriting ++ as += 1U is reported identically. Sites whose bound is established
+                within the same function use misra-8-20-1-safe-range; intended wrap uses misra-8-20-1-modular-counter.
+                Not covered: operations without a stated bound, and operations whose bound depends on input from
+                outside the module that is not validated.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-8-20-1-documented-bound</code-identifier>
         </deviations-entry>
         <deviations-entry>
             <rule-id>RULE-0-0-2</rule-id>
@@ -285,6 +327,77 @@
             <code-identifier>misra-0-1-1-observed-object</code-identifier>
         </deviations-entry>
         <deviations-entry>
+            <rule-id>RULE-0-1-1</rule-id>
+            <query-id>cpp/misra/unnecessary-write-to-local-object</query-id>
+            <justification>Tool false positive for scope guards (RAII). Applies only to a local object where all of the
+                following hold: (1) the object is of a class type whose constructor acquires a resource or establishes
+                a state (for example locks a mutex) and whose user-provided destructor releases or restores it (for
+                example unlocks the mutex); (2) the object is not used after its declaration, and it is not copied or
+                moved (the class deletes its copy and move operations, or the object is declared const and never
+                passed on); (3) its lifetime, the enclosing block, is exactly the region in which the resource must be
+                held. The value written by the initialisation is therefore observed by the destructor at the end of the
+                block, which is the purpose of the object. The query does not treat an implicit destructor call as
+                observing the object. The reviewer verifies conditions (1)-(3) for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: explicit lock() / unlock() calls duplicate the release on every exit path,
+                risk a missed release, and change the code structure; std::lock_guard or std::scoped_lock is reported
+                identically; removing the object removes the protection (logic change). Not covered: local objects
+                whose destructor has no effect that depends on the constructor (those are real unnecessary writes), and
+                guard objects that are released early or whose lifetime is longer than the protected region. Those
+                require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-1-1-scope-guard</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-2-4</rule-id>
+            <query-id>cpp/misra/unused-limited-visibility-function</query-id>
+            <justification>Tool false positive for private member functions reached only through member function
+                templates. Applies only to a private member function f where all of the following hold: (1) f is called
+                from at least one member function template of the same class (f may itself be such a template); (2) a
+                chain of such calls leads from a public member function template of the class (or a public non-member
+                function template that calls it) to f; (3) the program contains at least one instantiation of that
+                public template, so f is used; the reviewer records one such call site per class. CodeQL reports f
+                when the analysed code contains no instantiation of the calling template, for example when the class
+                is analysed without the translation units that use it, or because calls inside uninstantiated
+                templates are not resolved. The reviewer verifies conditions (1)-(3) for each site before marking it.
+            </justification>
+            <background>Logger (modules/logging/include/logging/logger.hpp): the private functions isEnabled,
+                logDefault, logWithMode, emit, claimSlot and writeSync are reached from the public templates
+                Logger::info / warn / error / log and the non-member templates logging::info / warn / error, which are
+                instantiated in the program, for example at app/vision_pilot.cpp (logging::error("Config: {}", ...)).
+                Alternatives rejected: making the functions public widens the API; adding an explicit instantiation or
+                a dummy call only to satisfy the query adds unused code (Rule 0.2.4 / 0.1.1); removing the functions
+                changes the logic. Not covered: private functions that are not reached from any instantiated public
+                template; those are really unused and require a code fix.
+            </background>
+            <scope>Any module, at function definitions marked with this code identifier only.</scope>
+            <code-identifier>misra-0-2-4-template-call-chain</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-7-0-2</rule-id>
+            <query-id>cpp/misra/no-implicit-bool-conversion</query-id>
+            <justification>Tool false positive for type- or value-dependent expressions in templates. Applies only
+                where all of the following hold: (1) the flagged expression is inside a template and depends on a
+                template parameter; (2) the finding reports the source type as 'unknown', which is how CodeQL
+                represents the type of a dependent expression in the uninstantiated template; (3) in every
+                instantiation the expression has type bool, because it is one of: a call to a function declared to
+                return bool; a std type trait ::value member of type bool; a built-in relational, equality or logical
+                operator whose operands are not class types; or a combination of these with !, &amp;&amp; or ||.
+                Hence no conversion to bool occurs in the instantiated code. The reviewer verifies conditions (1)-(3)
+                for each site before marking it.
+            </justification>
+            <background>CodeQL analyses both the template definition and its instantiations; in the definition a
+                dependent expression has no type. Alternatives rejected: comparing with true or adding
+                static_cast&lt;bool&gt; leaves the expression dependent (reported identically) and adds redundant code;
+                replacing the templates with overloads changes the public API. Not covered: findings that name a
+                concrete non-bool source type (for example int or a pointer), and expressions whose instantiated type
+                is a class type with a conversion operator. Those require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-7-0-2-dependent-bool</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
             <rule-id>RULE-4-1-2</rule-id>
             <query-id>cpp/misra/implicit-declaration-of-copy-constructor</query-id>
             <justification>Tool false positive for explicitly declared copy operations. Applies only to a class where
@@ -334,6 +447,58 @@
                 misra-21-6-1-startup-alloc (DEV-ALLOC-001), which covers start-up allocation.
             </scope>
             <code-identifier>misra-21-6-1-cycle-alloc</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-21-6-1</rule-id>
+            <query-id>cpp/misra/dynamic-memory-should-not-be-used</query-id>
+            <justification>DEV-ALLOC-003. Long-lived worker threads. std::thread allocates its internal state when a
+                thread is started; a default-constructed std::thread (no thread) allocates nothing. Applies only to
+                the declaration, default construction, or start of a std::thread where all of the following hold:
+                (1) the std::thread is a data member of an object, or of a process-wide singleton, that lives for the
+                rest of the program run or for the lifetime of a component created a bounded number of times;
+                (2) a thread is started at most once per owning object (in its constructor or a one-time start or init
+                function), never per cycle, per frame, per request or per connection, so the total number of threads
+                started per program run is bounded by a constant; (3) the thread is never detached; it is joined in
+                the owner's destructor or stop function, which releases its state; (4) failure to start the thread
+                has defined behaviour: std::system_error (or std::bad_alloc) propagates to a handler that stops in a
+                defined way, or, in a noexcept function, std::terminate is called (fail-stop). The reviewer verifies
+                conditions (1)-(4) for each site before marking it.
+            </justification>
+            <background>The allocation is made once when the thread is started and released when it is joined, so it
+                cannot grow or fragment the heap during operation. Unlike misra-21-6-1-startup-alloc, the thread does
+                not have to be started during initialisation (for example, a lazily created singleton starts its worker
+                on first use), because condition (2) limits the number of allocations independently of when they
+                happen. Alternatives rejected: the platform thread API (pthread_create) also allocates (stack, control
+                block) and is non-portable; a statically allocated thread pool needs an OS-specific API and changes the
+                design; running the work on the caller's thread changes timing and real-time behaviour. Not covered:
+                threads started per cycle, per request or per connection, detached threads, std::async (see
+                misra-21-6-1-cycle-alloc), and thread pools whose size depends on runtime data. Those require a code fix
+                or a separate deviation.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-21-6-1-bounded-worker</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-24-5-2</rule-id>
+            <query-id>cpp/misra/no-memory-functions-from-c-string</query-id>
+            <justification>DEV-LOG-002. std::memcpy is used only to copy the object representation of a double to a
+                std::uint64_t and back, so that a double fits the integer argument slot of the logger queue. All of
+                the following hold: (1) source and destination are distinct local objects (no overlap) of trivially
+                copyable types of the same size, enforced by static_assert(sizeof(double) == sizeof(std::uint64_t))
+                and static_assert(std::numeric_limits&lt;double&gt;::is_iec559); (2) the size argument is the constant
+                sizeof of the destination object; (3) no pointer arithmetic, buffer or string is involved. Copying the
+                object representation of a trivially copyable type with std::memcpy is well defined in C++17
+                ([basic.types]/2-3) and is the only standard way to do so before std::bit_cast (C++20).
+            </justification>
+            <background>Alternatives rejected: std::bit_cast requires C++20 (the project uses C++17);
+                reinterpret_cast to unsigned char pointers with std::copy_n violates Rule 8.2.5 (Required), as
+                confirmed by CodeQL (four findings); reading the inactive member of a union is undefined behaviour and
+                violates Rule 12.3.1; arithmetic decomposition of the double (frexp, scaling) changes the value for NaN
+                payloads and signed zero and adds floating-point operations.
+            </background>
+            <scope>detail::doubleToBits and detail::bitsToDouble in modules/logging/include/logging/logger.hpp only.
+            </scope>
+            <code-identifier>misra-24-5-2-object-representation</code-identifier>
         </deviations-entry>
     </deviations>
 </codingstandards>

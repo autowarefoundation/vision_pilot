@@ -230,8 +230,8 @@ namespace logging
     public:
         // Open a Rerun recording that streams to `rrd_path` (created/truncated).
         // `app_id` names the application in the Rerun viewer.
-        static void init(const std::string& rrd_path = "visionpilot.rrd",
-                         const std::string& app_id = "visionpilot");
+        static void init(const std::string& rrd_path = "visionpilot.rrd", // misra-21-6-1-startup-alloc
+                         const std::string& app_id = "visionpilot"); // misra-21-6-1-startup-alloc
 
         // Log everything for a single frame in one call.
         // Timeline is set once, all entities share it.

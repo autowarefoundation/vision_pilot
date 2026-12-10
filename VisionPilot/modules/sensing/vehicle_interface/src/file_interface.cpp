@@ -53,7 +53,7 @@ namespace vehicle_interface
             }
         }
 
-        return speeds_[frame_cnt_++]; // misra-8-20-1-size-bounded-increment
+        return speeds_[frame_cnt_++]; // misra-8-20-1-safe-range
     }
 
     void FileInterface::write(double /* steering */, double /* acceleration */)

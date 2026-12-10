@@ -79,6 +79,7 @@
 // =============================================================================
 #include <pthread.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <chrono>
@@ -110,7 +111,7 @@ namespace logging
     /// Output destination. write() is always called with the logger's lock held,
     /// so it is never called concurrently. It receives one or more complete
     /// lines, each ending in '\n'.
-    class LogSink
+    class LogSink // misra-4-1-2-explicit-copy-ops
     {
     public:
         virtual ~LogSink() = default;
@@ -228,7 +229,7 @@ namespace logging
         template <typename... Ts>
         constexpr bool allLoggableArgs() noexcept
         {
-            constexpr std::array<bool, sizeof...(Ts) + 1U> kChecks{{isLoggableArg<Ts>()..., true}};
+            constexpr std::array<bool, sizeof...(Ts) + 1U> kChecks{{isLoggableArg<Ts>()..., true}}; // misra-8-20-1-safe-range
             bool result{true};
             for (bool const ok : kChecks)
             {
@@ -287,14 +288,14 @@ namespace logging
         inline std::uint64_t doubleToBits(double const value) noexcept
         {
             std::uint64_t bits{0U};
-            static_cast<void>(std::memcpy(&bits, &value, sizeof(bits)));
+            static_cast<void>(std::memcpy(&bits, &value, sizeof(bits))); // misra-24-5-2-object-representation
             return bits;
         }
 
         inline double bitsToDouble(std::uint64_t const bits) noexcept
         {
             double value{0.0};
-            static_cast<void>(std::memcpy(&value, &bits, sizeof(value)));
+            static_cast<void>(std::memcpy(&value, &bits, sizeof(value))); // misra-24-5-2-object-representation
             return value;
         }
 
@@ -360,7 +361,7 @@ namespace logging
             std::size_t length{0U};
             while ((length < maxLength) && (text[length] != '\0'))
             {
-                ++length;
+                ++length; // misra-8-20-1-safe-range
             }
             return length;
         }
@@ -368,22 +369,22 @@ namespace logging
         template <typename T>
         FormatArg toFormatArg(T const& value) noexcept
         {
-            static_assert(isLoggableArg<T>(),
+            static_assert(isLoggableArg<T>(), // misra-7-0-2-dependent-bool
                           "Log arguments must be integers (not bool), float/double or strings "
                           "(char const*, char array, std::string_view, std::string)");
             FormatArg arg{};
-            if constexpr (isQueueableArg<T>())
+            if constexpr (isQueueableArg<T>()) // misra-7-0-2-dependent-bool
             {
                 arg.bits = queuedBits(value);
                 arg.kind = queuedKind<T>();
             }
-            else if constexpr (std::is_same<T, std::string_view>::value || std::is_same<T, std::string>::value)
+            else if constexpr (std::is_same<T, std::string_view>::value || std::is_same<T, std::string>::value) // misra-7-0-2-dependent-bool
             {
                 arg.text = value.data();
                 arg.textLength = value.size();
                 arg.kind = ArgKind::Text;
             }
-            else if constexpr (std::is_array<T>::value)
+            else if constexpr (std::is_array<T>::value) // misra-7-0-2-dependent-bool
             {
                 arg.text = &value[0];
                 arg.textLength = boundedLength(&value[0], std::extent<T>::value);
@@ -391,7 +392,7 @@ namespace logging
             }
             else
             {
-                arg.text = (value != nullptr) ? value : "(null)"; // literal: static storage
+                arg.text = (value != nullptr) ? value : "(null)"; // literal: static storage  misra-7-0-2-dependent-bool
                 arg.textLength = boundedLength(arg.text, kLineCapacity);
                 arg.kind = ArgKind::Text;
             }
@@ -407,14 +408,11 @@ namespace logging
             LineSpec spec{};
             spec.timestamp = timestamp;
             spec.message = &message[0];
-            spec.messageLength = N - 1U;
+            spec.messageLength = N - 1U; // misra-8-20-1-safe-range
             spec.level = level;
             spec.argCount = sizeof...(Args);
             std::array<FormatArg, sizeof...(Args)> const converted{{toFormatArg(args)...}};
-            for (std::size_t i{0U}; i < converted.size(); ++i)
-            {
-                spec.args[i] = converted[i];
-            }
+            static_cast<void>(std::copy(converted.cbegin(), converted.cend(), spec.args.begin()));
             return spec;
         }
 
@@ -468,7 +466,7 @@ namespace logging
             template <std::size_t N>
             void appendLiteral(char const (&text)[N]) noexcept
             {
-                for (char const c : std::string_view{&text[0], N - 1U})
+                for (char const c : std::string_view{&text[0], N - 1U}) // misra-8-20-1-safe-range
                 {
                     appendChar(c);
                 }
@@ -491,7 +489,7 @@ namespace logging
                 do
                 {
                     digits[count] = kDecimalDigits[static_cast<std::size_t>(value % 10U)];
-                    ++count;
+                    ++count; // <= 20: a uint64 has at most 20 decimal digits  misra-8-20-1-documented-bound
                     value /= 10U;
                 }
                 while ((value != 0U) || ((count < minDigits) && (count < digits.size())));
@@ -511,7 +509,7 @@ namespace logging
                 if ((bits & kSignBit) != 0U)
                 {
                     appendChar('-');
-                    appendUnsigned((~bits) + 1U);
+                    appendUnsigned((~bits) + 1U); // misra-8-20-1-safe-range
                 }
                 else
                 {
@@ -575,7 +573,7 @@ namespace logging
                             while (mantissa >= 10.0)
                             {
                                 mantissa /= 10.0;
-                                ++exponent;
+                                ++exponent; // <= 308: magnitude is a finite double  misra-8-20-1-documented-bound
                             }
                             // mantissa < 10 and scale <= 10^9: fits in 64 bits.
                             std::uint64_t fixed{
@@ -583,7 +581,7 @@ namespace logging
                             if (fixed >= (10U * scale))
                             {
                                 fixed /= 10U; // rounding carried into a new digit (9.99.. -> 10.0)
-                                ++exponent;
+                                ++exponent; // <= 309: one rounding carry  misra-8-20-1-documented-bound
                             }
                             appendFixedPoint(fixed, scale, decimals);
                             appendLiteral("e+");
@@ -596,7 +594,7 @@ namespace logging
             void finish() noexcept
             {
                 buffer_[length_] = '\n';
-                ++length_;
+                ++length_; // appendChar caps length_ at kLineCapacity - 1  misra-8-20-1-documented-bound
             }
 
             char const* data() const noexcept
@@ -675,18 +673,18 @@ namespace logging
         {
             FormatSpec parsed{};
             bool valid{true};
-            std::size_t position{start + 1U};
+            std::size_t position{start + 1U}; // caller: start < length <= 65535  misra-8-20-1-documented-bound
             if ((position < length) && (text[position] == ':'))
             {
-                ++position;
+                ++position; // misra-8-20-1-safe-range
                 if ((position < length) && (text[position] == '+'))
                 {
                     parsed.forceSign = true;
-                    ++position;
+                    ++position; // misra-8-20-1-safe-range
                 }
                 if ((position < length) && (text[position] == '.'))
                 {
-                    ++position;
+                    ++position; // misra-8-20-1-safe-range
                     std::size_t digit{0U};
                     bool isDigit{false};
                     if (position < length)
@@ -696,7 +694,7 @@ namespace logging
                     if (isDigit)
                     {
                         parsed.precision = digit;
-                        ++position;
+                        ++position; // misra-8-20-1-safe-range
                     }
                     else
                     {
@@ -705,7 +703,7 @@ namespace logging
                 }
                 if (valid && (position < length) && (text[position] == 'f'))
                 {
-                    ++position; // printf-style type letter, accepted and ignored
+                    ++position; // printf-style type letter, accepted and ignored  misra-8-20-1-safe-range
                 }
             }
 
@@ -713,7 +711,7 @@ namespace logging
             if (valid && (position < length) && (text[position] == '}'))
             {
                 spec = parsed;
-                consumed = (position - start) + 1U;
+                consumed = (position - start) + 1U; // start < position < length  misra-8-20-1-documented-bound
             }
             return consumed;
         }
@@ -754,7 +752,7 @@ namespace logging
             while (i < spec.messageLength)
             {
                 char const c{spec.message[i]};
-                bool const hasNext{(i + 1U) < spec.messageLength};
+                bool const hasNext{(i + 1U) < spec.messageLength}; // misra-8-20-1-safe-range
                 FormatSpec format{};
                 std::size_t consumed{0U};
                 if ((c == '{') && (argIndex < spec.argCount))
@@ -765,19 +763,19 @@ namespace logging
                 if (consumed > 0U)
                 {
                     appendArg(line, spec.args[argIndex], format);
-                    ++argIndex;
-                    i += consumed;
+                    ++argIndex; // misra-8-20-1-safe-range
+                    i += consumed; // consumed <= messageLength - i (parsePlaceholder)  misra-8-20-1-documented-bound
                 }
                 else if (hasNext && (((c == '{') && (spec.message[i + 1U] == '{')) ||
                                      ((c == '}') && (spec.message[i + 1U] == '}'))))
                 {
                     line.appendChar(c); // "{{" -> "{", "}}" -> "}"
-                    i += 2U;
+                    i += 2U; // misra-8-20-1-safe-range
                 }
                 else
                 {
                     line.appendChar(c);
-                    ++i;
+                    ++i; // misra-8-20-1-safe-range
                 }
             }
             line.finish();
@@ -796,10 +794,10 @@ namespace logging
             while (i < spec.argCount)
             {
                 std::uint32_t const code{
-                    (static_cast<std::uint32_t>(record.kindBits) >> (kKindBitsPerArg * i)) & kKindMask};
+                    (static_cast<std::uint32_t>(record.kindBits) >> (kKindBitsPerArg * i)) & kKindMask}; // misra-8-20-1-safe-range
                 spec.args[i].bits = record.args[i];
                 spec.args[i].kind = decodeQueuedKind(code);
-                ++i;
+                ++i; // misra-8-20-1-safe-range
             }
             formatLine(spec, line);
         }
@@ -992,14 +990,14 @@ namespace logging
 
         Logger() noexcept;
 
-        bool isEnabled(LogLevel const level) const noexcept
+        bool isEnabled(LogLevel const level) const noexcept // misra-0-2-4-template-call-chain
         {
             return static_cast<std::uint32_t>(level) >=
                 static_cast<std::uint32_t>(minimumLevel_.load(std::memory_order_relaxed));
         }
 
         template <std::size_t N, typename... Args>
-        void logDefault(LogLevel const level, char const (&message)[N], Args const&... args) noexcept
+        void logDefault(LogLevel const level, char const (&message)[N], Args const&... args) noexcept // misra-0-2-4-template-call-chain
         {
             if (isEnabled(level))
             {
@@ -1008,7 +1006,7 @@ namespace logging
         }
 
         template <std::size_t N, typename... Args>
-        void logWithMode(LogLevel const level, Mode const callMode, char const (&message)[N],
+        void logWithMode(LogLevel const level, Mode const callMode, char const (&message)[N], // misra-0-2-4-template-call-chain
                          Args const&... args) noexcept
         {
             if (isEnabled(level))
@@ -1018,15 +1016,15 @@ namespace logging
         }
 
         template <std::size_t N, typename... Args>
-        void emit(LogLevel const level, Mode const callMode, char const (&message)[N],
+        void emit(LogLevel const level, Mode const callMode, char const (&message)[N], // misra-0-2-4-template-call-chain
                   Args const&... args) noexcept
         {
             static_assert(sizeof...(Args) <= detail::kMaxArgs, "Too many log arguments (max 12)");
-            static_assert(detail::allLoggableArgs<Args...>(),
+            static_assert(detail::allLoggableArgs<Args...>(), // misra-7-0-2-dependent-bool
                           "Log arguments must be integers (not bool), float/double or strings "
                           "(char const*, char array, std::string_view, std::string)");
             std::uint64_t const timestamp{detail::monotonicNanoseconds()};
-            if constexpr (detail::anyTextArg<Args...>())
+            if constexpr (detail::anyTextArg<Args...>()) // misra-7-0-2-dependent-bool
             {
                 // Strings are only valid during this call: always sync.
                 static_cast<void>(callMode);
@@ -1044,7 +1042,7 @@ namespace logging
                     detail::fillRecord(slot->record, level, timestamp, message, args...);
                     // The slot was claimed at 'sequence'; mark it readable.
                     std::size_t const sequence{slot->sequence.load(std::memory_order_relaxed)};
-                    slot->sequence.store(sequence + 1U, std::memory_order_release);
+                    slot->sequence.store(sequence + 1U, std::memory_order_release); // misra-8-20-1-modular-counter
                 }
                 else
                 {
@@ -1055,7 +1053,7 @@ namespace logging
 
         /// Vyukov bounded queue, producer side (lock-free, multi-producer).
         /// Sequence comparisons use unsigned wrap-around, so counters may overflow.
-        Slot* claimSlot() noexcept
+        Slot* claimSlot() noexcept // misra-0-2-4-template-call-chain
         {
             constexpr std::size_t kHalfRange{std::numeric_limits<std::size_t>::max() / 2U};
             Slot* claimed{nullptr};
@@ -1065,7 +1063,7 @@ namespace logging
             {
                 Slot& slot{slots_[position & (kQueueCapacity - 1U)]};
                 std::size_t const sequence{slot.sequence.load(std::memory_order_acquire)};
-                std::size_t const diff{sequence - position};
+                std::size_t const diff{sequence - position}; // misra-8-20-1-modular-counter
                 if (diff == 0U)
                 {
                     // compare_exchange_weak reloads 'position' on failure.
