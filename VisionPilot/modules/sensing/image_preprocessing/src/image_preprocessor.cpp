@@ -8,7 +8,7 @@ namespace image_preprocessing
 
 ImagePreprocessor::ImagePreprocessor()
 {
-    C_ = load_matrix("homography_C_matrix.yaml", "C"); // misra-21-6-1-startup-alloc
+    C_ = visionpilot::common::load_matrix("homography_C_matrix.yaml", "C"); // misra-21-6-1-startup-alloc
 }
 
 void ImagePreprocessor::preprocess(const cv::Mat& image, cv::Mat& warped_image, cv::Mat& resized_image,
@@ -19,7 +19,7 @@ void ImagePreprocessor::preprocess(const cv::Mat& image, cv::Mat& warped_image, 
 
     // AutoSteer / AutoSpeed: top-crop to 2:1 → resize 1024×512
     // (matches Python --preprocess top-crop-2-1 / auto_steer_infer.py).
-    const std::int32_t crop_top = compute_top_crop_2_1(image.rows, image.cols);
+    const std::int32_t crop_top = visionpilot::common::compute_top_crop_2_1(image.rows, image.cols);
     cv::Mat cropped = image.rowRange(crop_top, image.rows);
     cv::resize(cropped, resized_image, size, 0.0, 0.0, cv::INTER_LINEAR);
 }

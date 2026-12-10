@@ -140,7 +140,7 @@ namespace visionpilot::models
         cv::Mat H64;
         H.convertTo(H64, CV_64F);
 
-        const std::int32_t crop_top = static_cast<std::int32_t>(compute_top_crop_2_1(raw_size.height, raw_size.width));
+        const std::int32_t crop_top = static_cast<std::int32_t>(visionpilot::common::compute_top_crop_2_1(raw_size.height, raw_size.width));
         const double crop_h = static_cast<double>(raw_size.height) - static_cast<double>(crop_top);
         const double sx = static_cast<double>(raw_size.width) / 1024.0;
         const double sy = crop_h / 512.0;
