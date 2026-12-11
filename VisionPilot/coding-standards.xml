@@ -263,8 +263,9 @@
                 (std::basic_ifstream, std::basic_ofstream or std::basic_fstream), or a single call, optionally
                 negated, to isOpened() of a cv::VideoCapture object, or a local bool variable, optionally negated, to
                 which only the result of read() or grab() of a cv::VideoCapture is assigned (optionally combined
-                with &amp;&amp; and a check of the read frame such as !frame.empty()); (2) the stream or capture was opened from a
-                path or device index that is not a compile-time constant (for example a function parameter, a
+                with &amp;&amp; and a check of the read frame such as !frame.empty()), or a single call, optionally negated,
+                to std::filesystem::exists(), is_regular_file() or is_directory(); (2) the stream, capture or file
+                system query uses a path or device index that is not a compile-time constant (for example a function parameter, a
                 configuration value, or a value parsed from one), or may have been released on an error path;
                 (3) the stream is a local object or a member that is not shared between threads. The result therefore
                 depends on the file system or the attached devices at run time, and both the true and the false paths

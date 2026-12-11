@@ -126,7 +126,7 @@ int main()
         cv::Mat resized;
         bool h_resized_set = false;
         const cv::Size net_size(static_cast<int>(vm::AutoDrive::NET_W), static_cast<int>(vm::AutoDrive::NET_H));
-        cv::Mat H = load_matrix("H.yaml", "H"); // misra-21-6-1-startup-alloc
+        cv::Mat H = visionpilot::common::load_matrix("H.yaml", "H"); // misra-21-6-1-startup-alloc
         while (true)
         {
             frame = camera_interface->get_latest_frame();
