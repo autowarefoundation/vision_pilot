@@ -5,13 +5,13 @@
 #include <cstdint>
 #include <vector>
 
-struct CameraInfo
+struct CameraInfo // misra-6-0-3-common-types
 {
     std::array<char, 32> device_path; // Device path being used
     std::array<char, 32> node_name;
 };
 
-struct CameraStats
+struct CameraStats // misra-6-0-3-common-types
 {
     uint64_t frames_captured; // Total frames successfully captured
     uint64_t capture_errors; // Failed frame captures (empty frames)
@@ -23,7 +23,7 @@ struct CameraStats
     uint64_t conversion_errors;
 };
 
-enum class Warning : uint8_t {
+enum class Warning : uint8_t { // misra-6-0-3-common-types
     None        = 0,
     FCW         = 1, // Forward collision warning
     AEB         = 2, // Automatic Emergency Braking
@@ -31,7 +31,7 @@ enum class Warning : uint8_t {
     RLDW        = 4  // Right lane departure warning
 };
 
-struct Plan {
+struct Plan { // misra-6-0-3-common-types
     double                acceleration;
     std::vector<double>   steering;
     std::vector<Warning>  warnings;
