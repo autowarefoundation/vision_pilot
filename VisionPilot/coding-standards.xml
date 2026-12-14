@@ -564,5 +564,25 @@
             </scope>
             <code-identifier>misra-24-5-2-object-representation</code-identifier>
         </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-6-0-3</rule-id>
+            <query-id>cpp/misra/global-namespace-declarations</query-id>
+            <justification>Shared data types (CameraInfo, CameraStats, Warning, Plan) in
+                modules/common/include/common/types.hpp are declared in the global namespace for historical reasons
+                and are used unqualified by the app, logging, visualization, planning, camera and ROS 2 interface
+                modules and by tests. Each name is declared once, in this header only, so there is no ODR or
+                name-hiding conflict in the global namespace.
+            </justification>
+            <background>Alternatives rejected: moving the types into namespace visionpilot::common changes the
+                public API of about 25 files in other modules and can change name lookup inside namespace logging,
+                which declares its own logging::Plan; a global using-declaration is itself a global-namespace
+                declaration and does not resolve the rule. Planned: move the types into visionpilot::common as a
+                separate cross-module refactor.
+            </background>
+            <scope>The declarations CameraInfo, CameraStats, Warning and Plan in
+                modules/common/include/common/types.hpp only.
+            </scope>
+            <code-identifier>misra-6-0-3-common-types</code-identifier>
+        </deviations-entry>
     </deviations>
 </codingstandards>
