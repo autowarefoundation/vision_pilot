@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Receive the MJPEG stream from carla_v4l2_streamer.py (running on the CARLA host)
+# Receive the MJPEG stream from v4l2_streamer.py (running on the CARLA host)
 # and publish it to a local v4l2loopback device for VisionPilot.
 #
 # Usage: ./v4l2_bridge.sh [-h carla-host] [-p port] [-d video_nr] [-W width -H height] [-f fps]

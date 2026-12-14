@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Run on the CARLA host: spawn the ego + sensors (config_carla.py), wait until the
-# hero and its camera exist, then start the MJPEG streamer (carla_v4l2_streamer.py).
+# hero and its camera exist, then start the MJPEG streamer (v4l2_streamer.py).
 #
-# Usage: ./run_stream.sh [config_carla.py args...]
-#   e.g. ./run_stream.sh -m Town04_Opt --no-autopilot
+# Usage: ./run.sh [config_carla.py args...]
+#   e.g. ./run.sh -m Town04_Opt --no-autopilot
 # Env:   CARLA_PORT (2000), STREAM_PORT (5000), HERO (hero), CAMERA (main_cam),
 #        WAIT_SECS (180, max wait for the hero; map loads can be slow), PYTHON (python3),
-#        CAN_CHANNEL (vcan0; carla_can_bridge.py starts only if this interface exists,
+#        CAN_CHANNEL (vcan0; can_bridge.py starts only if this interface exists,
 #        see can_bridge.sh)
 #
 # View:  gst-launch-1.0 tcpclientsrc host=<carla-host> port=5000 ! multipartdemux \
@@ -45,11 +45,11 @@ cleanup() {
 }
 trap cleanup INT TERM EXIT
 
-echo "[run_stream] starting config_carla.py --port $CARLA_PORT $*"
+echo "[run] starting config_carla.py --port $CARLA_PORT $*"
 "$PYTHON" config_carla.py --port "$CARLA_PORT" "$@" &
 config_pid=$!
 
-echo "[run_stream] waiting up to ${WAIT_SECS}s for $HERO/$CAMERA ..."
+echo "[run] waiting up to ${WAIT_SECS}s for $HERO/$CAMERA ..."
 deadline=$((SECONDS + WAIT_SECS))
 until "$PYTHON" - "$CARLA_PORT" "$HERO" "$CAMERA" <<'EOF' 2>/dev/null
 import sys, carla
@@ -69,30 +69,30 @@ sys.exit(0 if ok else 1)
 EOF
 do
     if ! kill -0 "$config_pid" 2>/dev/null; then
-        echo "[run_stream] config_carla.py exited before the hero appeared" >&2
+        echo "[run] config_carla.py exited before the hero appeared" >&2
         exit 1
     fi
     if (( SECONDS >= deadline )); then
-        echo "[run_stream] timed out waiting for $HERO/$CAMERA" >&2
+        echo "[run] timed out waiting for $HERO/$CAMERA" >&2
         exit 1
     fi
     sleep 2
 done
 
-echo "[run_stream] starting streamer on tcp/$STREAM_PORT"
-"$PYTHON" carla_v4l2_streamer.py --carla-port "$CARLA_PORT" --port "$STREAM_PORT" \
+echo "[run] starting streamer on tcp/$STREAM_PORT"
+"$PYTHON" v4l2_streamer.py --carla-port "$CARLA_PORT" --port "$STREAM_PORT" \
     --hero "$HERO" --camera "$CAMERA" &
 streamer_pid=$!
 
 if ip link show "$CAN_CHANNEL" >/dev/null 2>&1; then
-    echo "[run_stream] starting CAN bridge on $CAN_CHANNEL"
-    "$PYTHON" carla_can_bridge.py --carla-port "$CARLA_PORT" --hero "$HERO" \
+    echo "[run] starting CAN bridge on $CAN_CHANNEL"
+    "$PYTHON" can_bridge.py --carla-port "$CARLA_PORT" --hero "$HERO" \
         --channel "$CAN_CHANNEL" &
     can_pid=$!
 else
-    echo "[run_stream] $CAN_CHANNEL not found; CAN bridge not started (run can_bridge.sh first)" >&2
+    echo "[run] $CAN_CHANNEL not found; CAN bridge not started (run can_bridge.sh first)" >&2
 fi
 
 # Exit (and clean up the other one) as soon as either process stops.
 wait -n "$config_pid" "$streamer_pid" ${can_pid:+"$can_pid"} || true
-echo "[run_stream] a process exited, shutting down"
+echo "[run] a process exited, shutting down"

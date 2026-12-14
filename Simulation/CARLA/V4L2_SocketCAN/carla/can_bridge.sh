@@ -4,7 +4,7 @@
 # (cannelloni). Run it on BOTH hosts, each pointing at the other one:
 #   VisionPilot host:  ./can_bridge.sh -r <carla-host-ip>
 #   CARLA host:        ./can_bridge.sh -r <visionpilot-host-ip>
-# then run carla_can_bridge.py on the CARLA host (run_stream.sh starts it).
+# then run can_bridge.py on the CARLA host (run.sh starts it).
 #
 # Usage: ./can_bridge.sh -r remote-ip [-i vcan0] [-p port] [-t timeout_us]
 #
