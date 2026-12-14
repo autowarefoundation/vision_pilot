@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 # Run on the CARLA host: spawn the ego + sensors (config_carla.py), wait until the
-# hero and its camera exist, then start the MJPEG streamer (v4l2_streamer.py).
+# hero and its camera exist, then start the MJPEG streamer (v4l2_streamer.py) and the
+# CARLA <-> CAN bridge (can_bridge.py). With -h it also creates the vcan interface
+# and runs the cannelloni UDP tunnel to the VisionPilot host (replaces running
+# can_bridge.sh by hand).
 #
-# Usage: ./run.sh [config_carla.py args...]
-#   e.g. ./run.sh -m Town04_Opt --no-autopilot
+# Usage: ./run.sh [-h visionpilot-ip] [config_carla.py args...]
+#   e.g. ./run.sh -h 192.168.100.20 -m Town04_Opt --no-autopilot
+#   -h IP  VisionPilot host for the CAN tunnel (also --vp-host IP / --vp-host=IP).
+#          Without it: no tunnel; can_bridge.py starts only if CAN_CHANNEL already exists.
+#          Every other argument goes to config_carla.py.
 # Env:   CARLA_PORT (2000), STREAM_PORT (5000), HERO (hero), CAMERA (main_cam),
 #        WAIT_SECS (180, max wait for the hero; map loads can be slow), PYTHON (python3),
-#        CAN_CHANNEL (vcan0; can_bridge.py starts only if this interface exists,
-#        see can_bridge.sh)
+#        CAN_CHANNEL (vcan0), CAN_PORT (20000, UDP, both ways),
+#        CAN_TIMEOUT_US (1000, cannelloni batching; keep small for control latency)
+# Needs: cannelloni and sudo (only to create the vcan interface) when -h is given.
 #
 # View:  gst-launch-1.0 tcpclientsrc host=<carla-host> port=5000 ! multipartdemux \
 #          ! jpegdec ! videoconvert ! autovideosink sync=false
@@ -27,10 +34,46 @@ CAMERA="${CAMERA:-main_cam}"
 WAIT_SECS="${WAIT_SECS:-180}"
 PYTHON="${PYTHON:-python3}"
 CAN_CHANNEL="${CAN_CHANNEL:-vcan0}"
+CAN_PORT="${CAN_PORT:-20000}"
+CAN_TIMEOUT_US="${CAN_TIMEOUT_US:-1000}"
+
+# Take -h / --vp-host for ourselves; pass everything else on to config_carla.py.
+VP_HOST=""
+config_args=()
+while (( $# )); do
+    case "$1" in
+        -h|--vp-host)
+            if (( $# < 2 )); then
+                echo "[run] $1 needs the VisionPilot host IP" >&2
+                exit 1
+            fi
+            VP_HOST="$2"; shift 2 ;;
+        --vp-host=*) VP_HOST="${1#*=}"; shift ;;
+        *) config_args+=("$1"); shift ;;
+    esac
+done
+set -- "${config_args[@]}"
 
 config_pid=""
 streamer_pid=""
 can_pid=""
+tunnel_pid=""
+
+# CAN setup first, in the foreground, so a sudo password prompt works.
+if [[ -n "$VP_HOST" ]]; then
+    if ! command -v cannelloni >/dev/null 2>&1; then
+        echo "[run] cannelloni not found (https://github.com/mguentner/cannelloni)" >&2
+        exit 1
+    fi
+    if ! ip link show "$CAN_CHANNEL" >/dev/null 2>&1; then
+        echo "[run] $CAN_CHANNEL not found, creating it (sudo required)..."
+        sudo modprobe vcan
+        sudo ip link add dev "$CAN_CHANNEL" type vcan
+    fi
+    if ! ip link show "$CAN_CHANNEL" | grep -q ',UP'; then
+        sudo ip link set up "$CAN_CHANNEL"
+    fi
+fi
 
 cleanup() {
     trap - INT TERM EXIT
@@ -42,8 +85,27 @@ cleanup() {
             wait "$pid" 2>/dev/null || true
         fi
     done
+    # Tunnel last: its loop and cannelloni share a process group, signal both.
+    if [[ -n "$tunnel_pid" ]] && kill -0 "$tunnel_pid" 2>/dev/null; then
+        kill -INT -- "-$tunnel_pid" 2>/dev/null || true
+        wait "$tunnel_pid" 2>/dev/null || true
+    fi
 }
 trap cleanup INT TERM EXIT
+
+if [[ -n "$VP_HOST" ]]; then
+    echo "[run] CAN tunnel: ${CAN_CHANNEL}  <->  udp://${VP_HOST}:${CAN_PORT}"
+    (
+        trap 'exit 0' INT TERM   # runs once cannelloni has exited, ends the loop
+        while true; do
+            cannelloni -I "$CAN_CHANNEL" -R "$VP_HOST" -r "$CAN_PORT" -l "$CAN_PORT" \
+                -t "$CAN_TIMEOUT_US" || true
+            echo "[run] cannelloni exited, restarting in 2 s..."
+            sleep 2
+        done
+    ) &
+    tunnel_pid=$!
+fi
 
 echo "[run] starting config_carla.py --port $CARLA_PORT $*"
 "$PYTHON" config_carla.py --port "$CARLA_PORT" "$@" &
@@ -90,9 +152,10 @@ if ip link show "$CAN_CHANNEL" >/dev/null 2>&1; then
         --channel "$CAN_CHANNEL" &
     can_pid=$!
 else
-    echo "[run] $CAN_CHANNEL not found; CAN bridge not started (run can_bridge.sh first)" >&2
+    echo "[run] $CAN_CHANNEL not found; CAN bridge not started (pass -h <visionpilot-ip> or run can_bridge.sh first)" >&2
 fi
 
-# Exit (and clean up the other one) as soon as either process stops.
+# Exit (and clean up the others) as soon as any process stops. The tunnel loop restarts
+# cannelloni itself, so it is not waited on here.
 wait -n "$config_pid" "$streamer_pid" ${can_pid:+"$can_pid"} || true
 echo "[run] a process exited, shutting down"

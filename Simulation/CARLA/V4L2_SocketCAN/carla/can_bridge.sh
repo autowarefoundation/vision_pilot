@@ -2,8 +2,8 @@
 #
 # Carry a SocketCAN interface between the VisionPilot host and the CARLA host over UDP
 # (cannelloni). Run it on BOTH hosts, each pointing at the other one:
-#   VisionPilot host:  ./can_bridge.sh -r <carla-host-ip>
-#   CARLA host:        ./can_bridge.sh -r <visionpilot-host-ip>
+#   VisionPilot host:  ./can_bridge.sh -r <carla-host-ip>   (or client/run.sh)
+#   CARLA host:        ./can_bridge.sh -r <visionpilot-host-ip>   (or carla/run.sh -h <ip>)
 # then run can_bridge.py on the CARLA host (run.sh starts it).
 #
 # Usage: ./can_bridge.sh -r remote-ip [-i vcan0] [-p port] [-t timeout_us]

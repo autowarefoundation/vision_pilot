@@ -4,10 +4,12 @@
 #   1. video: MJPEG stream from v4l2_streamer.py  ->  local v4l2loopback device
 #   2. CAN:   local vcan interface  <->  CARLA host over UDP (cannelloni)
 # The CARLA host runs carla/run.sh (spawn script, streamer, can_bridge.py) and its own
-# cannelloni (carla/can_bridge.sh -r <this-host-ip>).
+# cannelloni (carla/run.sh -h <this-host-ip>).
 #
 # Usage: ./run.sh [-h carla-host] [-p stream_port] [-d video_nr] [-W width -H height] [-f fps]
 #                 [-i can_iface] [-c can_port] [-t can_timeout_us]
+#   -h IP  CARLA host for both video and CAN (also --carla-host IP / --carla-host=IP;
+#          default 192.168.100.130)
 #   then set  source.v4l2_device = /dev/video<video_nr>  in vision_pilot.conf
 #
 # Needs: gst-launch-1.0 (gstreamer1.0-tools, -plugins-base, -plugins-good), v4l2loopback,
@@ -31,6 +33,20 @@ CAN_PORT=20000
 CAN_TIMEOUT_US=1000   # cannelloni batches frames for up to this long; keep small for control latency
 
 usage() { sed -n '/^# Usage/,/^#   then/p' "$0"; exit 1; }
+
+# getopts has no long options: rewrite --carla-host[=]IP to -h IP first.
+args=()
+while (( $# )); do
+  case "$1" in
+    --carla-host)
+      (( $# >= 2 )) || { echo "[run] $1 needs the CARLA host IP" >&2; exit 1; }
+      args+=(-h "$2"); shift 2 ;;
+    --carla-host=*) args+=(-h "${1#*=}"); shift ;;
+    --help) usage ;;
+    *) args+=("$1"); shift ;;
+  esac
+done
+set -- ${args[@]+"${args[@]}"}
 
 while getopts "h:p:d:W:H:f:i:c:t:" opt; do
   case "$opt" in
