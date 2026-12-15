@@ -6,6 +6,7 @@
 #include <cstddef>
 #include <stdexcept>
 #include <system_error>
+#include <tuple>
 
 #include <linux/can.h>
 #include <linux/can/raw.h>
@@ -92,7 +93,7 @@ namespace vehicle_interface
         {
             // Non-blocking: if the TX queue is full the frame is dropped and the next
             // planning cycle sends a fresh one (the receiver's watchdog covers gaps).
-            static_cast<void>(::write(fd, &fr, sizeof(fr)));
+            std::ignore = ::write(fd, &fr, sizeof(fr));
         }
     } // namespace
 
