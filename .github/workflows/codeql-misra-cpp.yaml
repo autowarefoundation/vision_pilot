@@ -1,16 +1,26 @@
 # Report-only MISRA C++ 2023 analysis of VisionPilot with CodeQL Coding Standards.
 # Results are uploaded to GitHub Code Scanning (category "misra-cpp-2023") and as an artifact;
-# findings never fail the job. This use (CodeQL in Actions + Code Scanning) is compatible with,
-# but not certified under, the Coding Standards ISO 26262 tool qualification.
+# findings never fail the job. Manual runs can be limited to safety_guardian with the 'scope' input;
+# those report to the job summary and the artifact only, not to Code Scanning.
+# This use (CodeQL in Actions + Code Scanning) is compatible with, but not certified under,
+# the Coding Standards ISO 26262 tool qualification.
 name: codeql-misra-cpp
 
 on:
   schedule:
     - cron: 0 18 * * 0 # weekly, Monday 03:00 JST
   workflow_dispatch:
+    inputs:
+      scope:
+        description: Source code to report findings for
+        type: choice
+        options:
+          - all
+          - safety_guardian
+        default: all
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.scope || 'all' }}
   cancel-in-progress: true
 
 permissions:
@@ -23,6 +33,8 @@ env:
   CODING_STANDARDS_VERSION: v2.63.0
   CODEQL_CLI_VERSION: 2.23.9
   ONNXRUNTIME_ROOT: /opt/onnxruntime
+  # 'all' (also for scheduled runs), or a directory under VisionPilot/modules
+  SCOPE: ${{ inputs.scope || 'all' }}
 
 jobs:
   codeql-misra-cpp:
@@ -116,6 +128,31 @@ jobs:
             --threads=0
         shell: bash
 
+      # The whole of VisionPilot is still built and analyzed, so that whole-program rules (e.g. unused
+      # functions) give the same findings as a full run; only the reported results are restricted.
+      - name: Keep only findings in the selected scope
+        if: ${{ env.SCOPE != 'all' }}
+        run: |
+          python3 - "${RUNNER_TEMP}/codeql-result/misra-cpp-2023.sarif" "VisionPilot/modules/${SCOPE}/" <<'EOF'
+          import json, os, sys
+          path, prefix = sys.argv[1:]
+          if not os.path.isdir(prefix):
+              sys.exit(f"::error::{prefix} does not exist")
+          with open(path) as f:
+              sarif = json.load(f)
+          for run in sarif["runs"]:
+              results = run.get("results", [])
+              run["results"] = [
+                  res for res in results
+                  if any(loc["physicalLocation"]["artifactLocation"]["uri"].startswith(prefix)
+                         for loc in res.get("locations", []))
+              ]
+              print(f"{prefix}: kept {len(run['results'])} of {len(results)} findings")
+          with open(path, "w") as f:
+              json.dump(sarif, f, ensure_ascii=False)
+          EOF
+        shell: bash
+
       # CodeQL writes the SARIF as a single line; indent it so the artifact is readable
       - name: Format SARIF
         run: |
@@ -127,7 +164,7 @@ jobs:
       - name: Summarize results
         run: |
           python3 - "${RUNNER_TEMP}/codeql-result/misra-cpp-2023.sarif" >> "${GITHUB_STEP_SUMMARY}" <<'EOF'
-          import collections, json, sys
+          import collections, json, os, sys
           run = json.load(open(sys.argv[1]))["runs"][0]
           meta = {}
           for comp in [run["tool"]["driver"]] + run["tool"].get("extensions", []):
@@ -145,7 +182,7 @@ jobs:
           names, queries = {}, collections.Counter(m[0] for m in meta.values())
           for rid, obl, title in meta.values():
               names[rid] = (obl, title if queries[rid] == 1 else f"({queries[rid]} queries)")
-          print("## MISRA C++ 2023 (report-only)\n")
+          print(f"## MISRA C++ 2023 (report-only, scope: {os.environ['SCOPE']})\n")
           print(f"**{sum(by_rule.values())}** findings, **{len(by_rule)}** rules violated "
                 f"({', '.join(f'{k}: {v}' for k, v in sorted(by_obl.items()))}).\n")
           print("| Rule | Obligation | Findings | Title |\n|---|---|---|---|")
@@ -155,7 +192,9 @@ jobs:
           EOF
         shell: bash
 
+      # Full runs only: uploading a partial result would close the alerts of all other modules
       - name: Upload SARIF to Code Scanning
+        if: ${{ env.SCOPE == 'all' }}
         uses: github/codeql-action/upload-sarif@v4
         with:
           sarif_file: ${{ runner.temp }}/codeql-result/misra-cpp-2023.sarif
@@ -165,6 +204,6 @@ jobs:
         if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
-          name: codeql-misra-cpp-2023
+          name: codeql-misra-cpp-2023${{ env.SCOPE != 'all' && format('-{0}', env.SCOPE) || '' }}
           path: ${{ runner.temp }}/codeql-result/
           if-no-files-found: ignore
