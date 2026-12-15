@@ -17,6 +17,7 @@ target_include_directories(camera_ros2_interface
 target_link_libraries(camera_ros2_interface
         PUBLIC
         camera_interface
+        logging
         rclcpp::rclcpp
         ${sensor_msgs_LIBRARIES}
         cv_bridge::cv_bridge

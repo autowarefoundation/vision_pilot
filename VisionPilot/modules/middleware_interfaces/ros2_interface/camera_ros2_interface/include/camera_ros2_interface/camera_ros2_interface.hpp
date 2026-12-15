@@ -3,13 +3,7 @@
 
 #include <rclcpp/rclcpp.hpp>
 #include <sensor_msgs/msg/image.hpp>
-#if __has_include(<cv_bridge/cv_bridge.h>)
-#include <cv_bridge/cv_bridge.h>
-#elif __has_include(<cv_bridge/cv_bridge.hpp>)
 #include <cv_bridge/cv_bridge.hpp>
-#else
-#error "cv_bridge header not found"
-#endif
 #include <cstdint>
 #include <memory>
 #include <mutex>
@@ -34,7 +28,7 @@ namespace camera_interface
     * - Thread-safe conversion and data handling
     * - Supports various image encodings (RGB, BGR, grayscale, etc.)
     */
-    class CameraRos2Interface : public CameraInterface
+    class CameraRos2Interface : public CameraInterface // misra-4-1-2-explicit-copy-ops
     {
     public:
         /**
@@ -47,7 +41,7 @@ namespace camera_interface
         */
         explicit CameraRos2Interface(
             const std::string& topic_name,
-            const std::string& node_name = "ros2_image_subscriber"
+            const std::string& node_name = "ros2_image_subscriber" // misra-21-6-1-startup-alloc
         );
 
 
@@ -56,7 +50,7 @@ namespace camera_interface
         *
         * Cleans up ROS2 subscriptions, shuts down spinning thread, and shutdowns rclcpp.
         */
-        ~CameraRos2Interface();
+        ~CameraRos2Interface() override;
 
 
         // FRAME HANDLINGS
@@ -70,7 +64,7 @@ namespace camera_interface
         * This method is thread-safe and can be called from multiple threads without causing data corruption.
         * Returns empty cv::Mat if no frames have been received yet.
         */
-        cv::Mat get_latest_frame();
+        cv::Mat get_latest_frame() override;
 
 
         // /**
@@ -95,7 +89,7 @@ namespace camera_interface
         */
         bool has_frames() const;
 
-        bool is_device_open() const { return true; }
+        bool is_device_open() const override { return true; }
 
         /**
         * @brief Reset the frame buffer (clear the latest frame slot)
@@ -175,7 +169,7 @@ namespace camera_interface
 
         // Statistics tracking
         mutable std::mutex stats_mutex;
-        CameraStats stats;
+        CameraStats stats{};
     };
 } // namespace v4l2_interface
 

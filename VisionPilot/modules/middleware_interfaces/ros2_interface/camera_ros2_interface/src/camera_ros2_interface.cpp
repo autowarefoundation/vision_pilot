@@ -1,6 +1,8 @@
 #include <camera_ros2_interface/camera_ros2_interface.hpp>
+#include <logging/logger.hpp>
 
 #include <algorithm>
+#include <array>
 #include <memory>
 #include <thread>
 
@@ -9,24 +11,21 @@ namespace camera_interface
     CameraRos2Interface::CameraRos2Interface(
         const std::string& topic_name,
         const std::string& node_name
-    ) : topic_name(topic_name)
-    {
+    ) : CameraInterface(), topic_name(topic_name) // misra-21-6-1-startup-alloc
+    { // misra-21-6-1-bounded-worker
         // Init ROS2 once
         if (!rclcpp::ok())
         {
-            static int argc = 1;
-            static const char* argv[] = {"ros2_image_subscriber", nullptr};
-            rclcpp::init(argc, const_cast<char**>(argv));
+            const std::array<const char*, 2U> argv{"ros2_image_subscriber", nullptr};
+            rclcpp::init(1, argv.data());
         }
 
         // Create internal node
-        node = std::make_shared<rclcpp::Node>(node_name);
+        node = std::make_shared<rclcpp::Node>(node_name); // misra-21-6-1-startup-alloc
 
-        RCLCPP_INFO(node->get_logger(), "Initializing ROS2 Image Subscriber");
-        RCLCPP_INFO(node->get_logger(), "  Topic: %s", topic_name.c_str());
-        RCLCPP_INFO(node->get_logger(), "  QoS History Depth: %u", qos_history_depth);
-
-        // stats.node_name = node_name;
+        logging::info("[CameraRos2Interface] Initializing ROS2 Image Subscriber");
+        logging::info("[CameraRos2Interface]   Topic: {}", topic_name);
+        logging::info("[CameraRos2Interface]   QoS History Depth: {}", static_cast<std::uint32_t>(qos_history_depth));
 
         // Create subscription to the image topic
         // Using rclcpp::QoS profile for best effort delivery (suitable for camera streams)
@@ -47,10 +46,10 @@ namespace camera_interface
             }
         );
 
-        RCLCPP_INFO(node->get_logger(), "ROS2 Image Subscriber initialized successfully");
+        logging::info("[CameraRos2Interface] ROS2 Image Subscriber initialized successfully");
 
         // Start background spin thread
-        spin_thread = std::thread([this]()
+        spin_thread = std::thread([this]() // misra-21-6-1-bounded-worker
         {
             rclcpp::spin(this->node);
         });
@@ -64,13 +63,12 @@ namespace camera_interface
         // Check incoming msg
         if (!msg)
         {
-            RCLCPP_WARN(node->get_logger(), "Received null image message");
+            logging::warn("[CameraRos2Interface] Received null image message");
             return;
         };
         {
             std::lock_guard<std::mutex> lock(stats_mutex);
-            stats.frames_received++;
-            // stats.last_encoding = msg->encoding;
+            stats.frames_received++; // misra-8-20-1-event-counter
         };
 
         // Convert ROS2 msg => OpenCV img
@@ -79,12 +77,9 @@ namespace camera_interface
         if (cv_image.empty())
         {
             std::lock_guard<std::mutex> lock(stats_mutex);
-            stats.conversion_errors++;
-            RCLCPP_WARN(
-                node->get_logger(),
-                "Failed to convert ROS2 image to OpenCV (encoding: %s)",
-                msg->encoding.c_str()
-            );
+            stats.conversion_errors++; // misra-8-20-1-event-counter
+            logging::warn("[CameraRos2Interface] Failed to convert ROS2 image to OpenCV (encoding: {})",
+                          msg->encoding);
             return;
         };
 
@@ -96,7 +91,7 @@ namespace camera_interface
             if (has_latest_frame)
             {
                 std::lock_guard<std::mutex> stats_lock(stats_mutex);
-                stats.frames_dropped++;
+                stats.frames_dropped++; // misra-8-20-1-event-counter
             }
 
             is_stream_started = true;
@@ -119,16 +114,14 @@ namespace camera_interface
             // For desired output encoding:
             //      - "bgr8"  : commonly used for color images
             //      - "mono8" : for grayscale
-            cv_bridge::CvImagePtr cv_ptr = cv_bridge::toCvCopy(msg, sensor_msgs::image_encodings::BGR8);
+            // cycle-alloc bound: std::string of the 4-char literal "bgr8"
+            cv_bridge::CvImagePtr cv_ptr = cv_bridge::toCvCopy(msg, sensor_msgs::image_encodings::BGR8); // misra-21-6-1-cycle-alloc misra-7-11-2-ros-string-constant
             frame = std::move(cv_ptr->image);
         }
         catch (const std::exception& e)
         {
-            RCLCPP_ERROR(
-                node->get_logger(),
-                "Unexpected exception during image conversion: %s",
-                e.what()
-            );
+            logging::error("[CameraRos2Interface] Unexpected exception during image conversion: {}",
+                           e.what());
         }
 
         return frame;
@@ -140,7 +133,7 @@ namespace camera_interface
         cv::Mat frame;
 
         // Check if no frame is currently available
-        if (has_latest_frame)
+        if (has_latest_frame) // misra-0-0-2-runtime-member-state
         {
             // Fetch and consume latest frame
             frame = frame = std::move(latest_frame);
@@ -173,7 +166,7 @@ namespace camera_interface
         latest_frame.release();
         has_latest_frame = false;
 
-        RCLCPP_INFO(node->get_logger(), "Frame buffer cleared");
+        logging::info("[CameraRos2Interface] Frame buffer cleared");
     };
 
     CameraStats CameraRos2Interface::get_camera_stats() const
@@ -189,17 +182,20 @@ namespace camera_interface
         stats.frames_received = 0;
         stats.frames_dropped = 0;
         stats.conversion_errors = 0;
-        RCLCPP_INFO(node->get_logger(), "Statistics reset");
+        logging::info("[CameraRos2Interface] Statistics reset");
     };
 
 
     CameraRos2Interface::~CameraRos2Interface()
     {
         // Request node to shutdown
-        rclcpp::shutdown();
+        if (!rclcpp::shutdown())
+        {
+            logging::warn("[CameraRos2Interface] ROS2 context was already shut down");
+        }
 
         // Wait for spin thread to finish
-        if (spin_thread.joinable())
+        if (spin_thread.joinable()) // misra-0-0-2-runtime-member-state
         {
             spin_thread.join();
         }

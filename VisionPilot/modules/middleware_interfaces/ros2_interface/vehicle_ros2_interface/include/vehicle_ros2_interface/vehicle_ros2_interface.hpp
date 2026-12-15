@@ -26,6 +26,10 @@ namespace vehicle_interface
         VehicleRos2Interface(std::string vehicle_speed_topic, std::string vehicle_steering_topic,
                              std::string vehicle_acceleration_topic);
         ~VehicleRos2Interface() override;
+        VehicleRos2Interface(const VehicleRos2Interface&) = delete;
+        VehicleRos2Interface(VehicleRos2Interface&&) = delete;
+        VehicleRos2Interface& operator=(const VehicleRos2Interface&) = delete;
+        VehicleRos2Interface& operator=(VehicleRos2Interface&&) = delete;
 
         // Returns the latest ego speed received on /vehicle/speed (m/s).
         // Thread-safe — updated by the ROS2 spin thread via atomic.
@@ -43,7 +47,11 @@ namespace vehicle_interface
                                      std::string vehicle_steering_topic,
                                      std::string vehicle_acceleration_topic,
                                      std::function<void(double)> on_speed);
-            ~VehicleRos2Node() = default;
+            ~VehicleRos2Node() override = default;
+            VehicleRos2Node(const VehicleRos2Node&) = delete;
+            VehicleRos2Node(VehicleRos2Node&&) = delete;
+            VehicleRos2Node& operator=(const VehicleRos2Node&) = delete;
+            VehicleRos2Node& operator=(VehicleRos2Node&&) = delete;
 
             rclcpp::Subscription<std_msgs::msg::Float64>::SharedPtr sub_;
             rclcpp::Publisher<std_msgs::msg::Float64>::SharedPtr steering_pub_;

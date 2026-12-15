@@ -15,6 +15,7 @@ target_include_directories(vehicle_ros2_interface
 target_link_libraries(vehicle_ros2_interface
         PUBLIC
         vehicle_interface
+        logging
         rclcpp::rclcpp
         std_msgs::std_msgs__rosidl_generator_cpp
 )
