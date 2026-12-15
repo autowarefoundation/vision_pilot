@@ -32,7 +32,7 @@ namespace vehicle_interface
         void write(double steering, double acceleration) override;
 
     private:
-        int fd_{-1};
+        std::int32_t fd_{-1};
         double speed_mps_{0.0};
         std::uint8_t counter_{0U};
     };

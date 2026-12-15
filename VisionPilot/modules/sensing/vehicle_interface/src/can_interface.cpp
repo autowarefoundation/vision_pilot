@@ -4,8 +4,8 @@
 #include <cerrno>
 #include <cmath>
 #include <cstddef>
-#include <cstring>
 #include <stdexcept>
+#include <system_error>
 
 #include <linux/can.h>
 #include <linux/can/raw.h>
@@ -32,7 +32,12 @@ namespace vehicle_interface
         constexpr double KPH_TO_MPS{1.0 / 3.6};
         constexpr std::uint8_t ENABLE_BIT{0x01U};     // EN (Brake/Throttle byte 3, Steering byte 2)
         constexpr std::uint8_t BOO_BIT{0x01U};        // BrakeCmd.BCMD (byte 2)
+        constexpr std::uint8_t BOO_OFF{0x00U};
         constexpr double BOO_THRESHOLD{1.0e-3};
+        constexpr std::size_t PEDAL_OFFSET{0U};       // PCMD / SCMD: bytes 0-1
+        constexpr std::size_t SPEED_OFFSET{4U};       // SteeringReport.SPEED: bytes 4-5
+        constexpr std::int32_t CAN_SOCKET_TYPE{static_cast<std::int32_t>(
+            static_cast<std::uint32_t>(SOCK_RAW) | static_cast<std::uint32_t>(SOCK_NONBLOCK))};
 
         // ── Vehicle model (must match carla_can_bridge.py) ────────────────────────
         constexpr double STEERING_RATIO{14.8};        // steering-wheel angle / tyre angle
@@ -48,17 +53,22 @@ namespace vehicle_interface
             return fr;
         }
 
-        void put_u16_le(can_frame& fr, std::size_t const offset, std::uint16_t const value)
+        template <std::size_t Offset>
+        void put_u16_le(can_frame& fr, std::uint16_t const value)
         {
-            fr.data[offset] = static_cast<std::uint8_t>(value & 0xFFU);
-            fr.data[offset + 1U] = static_cast<std::uint8_t>((value >> 8U) & 0xFFU);
+            static_assert((Offset + 1U) < sizeof(can_frame::data), "u16 field exceeds CAN payload");
+            const auto wide = static_cast<std::uint32_t>(value);
+            fr.data[Offset] = static_cast<std::uint8_t>(wide & 0xFFU);
+            fr.data[Offset + 1U] = static_cast<std::uint8_t>((wide >> 8U) & 0xFFU);
         }
 
-        std::uint16_t get_u16_le(can_frame const& fr, std::size_t const offset)
+        template <std::size_t Offset>
+        std::uint16_t get_u16_le(can_frame const& fr)
         {
-            return static_cast<std::uint16_t>(
-                static_cast<std::uint16_t>(fr.data[offset]) |
-                static_cast<std::uint16_t>(static_cast<std::uint16_t>(fr.data[offset + 1U]) << 8U));
+            static_assert((Offset + 1U) < sizeof(can_frame::data), "u16 field exceeds CAN payload");
+            const auto lo = static_cast<std::uint32_t>(fr.data[Offset]);
+            const auto hi = static_cast<std::uint32_t>(fr.data[Offset + 1U]);
+            return static_cast<std::uint16_t>(lo | (hi << 8U));
         }
 
         std::uint16_t pedal_raw(double const fraction)
@@ -78,7 +88,7 @@ namespace vehicle_interface
             return std::isfinite(value) ? value : 0.0;
         }
 
-        void send(int const fd, can_frame const& fr)
+        void send(std::int32_t const fd, can_frame const& fr)
         {
             // Non-blocking: if the TX queue is full the frame is dropped and the next
             // planning cycle sends a fresh one (the receiver's watchdog covers gaps).
@@ -93,10 +103,10 @@ namespace vehicle_interface
             throw std::runtime_error("CanInterface: invalid interface name \"" + ifname + "\"");
         }
 
-        fd_ = ::socket(PF_CAN, SOCK_RAW | SOCK_NONBLOCK, CAN_RAW);
+        fd_ = ::socket(PF_CAN, CAN_SOCKET_TYPE, CAN_RAW);
         if (fd_ < 0)
         {
-            throw std::runtime_error(std::string{"CanInterface: socket: "} + std::strerror(errno));
+            throw std::runtime_error(std::string{"CanInterface: socket: "} + std::generic_category().message(errno)); // misra-21-6-1-startup-alloc
         }
 
         ifreq ifr{};
@@ -107,11 +117,11 @@ namespace vehicle_interface
         filter.can_mask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG; // standard data frame 0x065 only
 
         char const* failed{nullptr};
-        if (::ioctl(fd_, SIOCGIFINDEX, &ifr) != 0)
+        if (::ioctl(fd_, static_cast<unsigned long>(SIOCGIFINDEX), &ifr) != 0)
         {
             failed = "ioctl(SIOCGIFINDEX)";
         }
-        else if (::setsockopt(fd_, SOL_CAN_RAW, CAN_RAW_FILTER, &filter, sizeof(filter)) != 0)
+        else if (::setsockopt(fd_, SOL_CAN_RAW, CAN_RAW_FILTER, &filter, static_cast<socklen_t>(sizeof(filter))) != 0)
         {
             failed = "setsockopt(CAN_RAW_FILTER)";
         }
@@ -120,7 +130,7 @@ namespace vehicle_interface
             sockaddr_can addr{};
             addr.can_family = AF_CAN;
             addr.can_ifindex = ifr.ifr_ifindex;
-            if (::bind(fd_, reinterpret_cast<sockaddr const*>(&addr), sizeof(addr)) != 0)
+            if (::bind(fd_, reinterpret_cast<sockaddr const*>(&addr), static_cast<socklen_t>(sizeof(addr))) != 0) // misra-8-2-5-socket-address
             {
                 failed = "bind";
             }
@@ -128,20 +138,18 @@ namespace vehicle_interface
 
         if (failed != nullptr)
         {
-            const int err = errno;
+            const std::int32_t err = errno;
             static_cast<void>(::close(fd_));
             fd_ = -1;
-            throw std::runtime_error(std::string{"CanInterface: "} + failed + " on " + ifname + ": " +
-                                     std::strerror(err));
+            throw std::runtime_error(std::string{"CanInterface: "} + failed + " on " + ifname + ": " + // misra-21-6-1-startup-alloc
+                                     std::generic_category().message(err));
         }
     }
 
     CanInterface::~CanInterface()
     {
-        if (fd_ >= 0)
-        {
-            static_cast<void>(::close(fd_));
-        }
+        // fd_ is always a valid descriptor here: the constructor throws on every failure path.
+        static_cast<void>(::close(fd_));
     }
 
     double CanInterface::read()
@@ -150,9 +158,10 @@ namespace vehicle_interface
         can_frame fr{};
         while (::read(fd_, &fr, sizeof(fr)) == static_cast<ssize_t>(sizeof(fr)))
         {
-            if ((fr.can_id == STEERING_REPORT_ID) && (fr.len == FRAME_LEN))
+            if ((fr.can_id == STEERING_REPORT_ID) &&
+                (static_cast<std::uint32_t>(fr.len) == static_cast<std::uint32_t>(FRAME_LEN)))
             {
-                speed_mps_ = static_cast<double>(get_u16_le(fr, 4U)) * SPEED_SCALE_KPH * KPH_TO_MPS;
+                speed_mps_ = static_cast<double>(get_u16_le<SPEED_OFFSET>(fr)) * SPEED_SCALE_KPH * KPH_TO_MPS;
             }
         }
         return speed_mps_;
@@ -167,18 +176,18 @@ namespace vehicle_interface
         const double brake = (accel < 0.0) ? (-accel / DECEL_FULL_BRAKE) : 0.0;
 
         can_frame brake_fr{make_frame(BRAKE_CMD_ID)};
-        put_u16_le(brake_fr, 0U, pedal_raw(brake));
-        brake_fr.data[2] = (brake >= BOO_THRESHOLD) ? BOO_BIT : 0U;
+        put_u16_le<PEDAL_OFFSET>(brake_fr, pedal_raw(brake));
+        brake_fr.data[2] = (brake >= BOO_THRESHOLD) ? BOO_BIT : BOO_OFF;
         brake_fr.data[3] = ENABLE_BIT;
         brake_fr.data[7] = counter_;
 
         can_frame throttle_fr{make_frame(THROTTLE_CMD_ID)};
-        put_u16_le(throttle_fr, 0U, pedal_raw(throttle));
+        put_u16_le<PEDAL_OFFSET>(throttle_fr, pedal_raw(throttle));
         throttle_fr.data[3] = ENABLE_BIT;
         throttle_fr.data[7] = counter_;
 
         can_frame steering_fr{make_frame(STEERING_CMD_ID)};
-        put_u16_le(steering_fr, 0U, steering_raw(wheel_deg));
+        put_u16_le<PEDAL_OFFSET>(steering_fr, steering_raw(wheel_deg));
         steering_fr.data[2] = ENABLE_BIT;
         steering_fr.data[3] = 0U; // SVEL: DBW default rate
         steering_fr.data[7] = counter_;

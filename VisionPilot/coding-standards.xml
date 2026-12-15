@@ -651,5 +651,23 @@
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-0-0-2-runtime-member-state</code-identifier>
         </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-8-2-5</rule-id>
+            <query-id>cpp/misra/reinterpret-cast-shall-not-be-used</query-id>
+            <justification>POSIX socket API. Applies only to a reinterpret_cast of a pointer to a protocol-specific
+                socket address structure (for example sockaddr_can, sockaddr_in) to sockaddr const* (or sockaddr*)
+                in a direct argument to bind(), connect(), sendto() or getsockname(), together with the size of that
+                same structure. The API is specified to accept the protocol-specific structure through a sockaddr
+                pointer; the kernel reads it as the structure identified by its address-family member, so the
+                object is never accessed through the sockaddr type in this program. The reviewer verifies for each
+                site that the pointed-to object and the length argument refer to the same structure.
+            </justification>
+            <background>Alternatives rejected: copying the structure into a sockaddr or sockaddr_storage object
+                still requires the same cast at the call and can truncate addresses larger than sockaddr; a union
+                type-pun has undefined behaviour in C++. Not covered: any other use of reinterpret_cast.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-8-2-5-socket-address</code-identifier>
+        </deviations-entry>
     </deviations>
 </codingstandards>
