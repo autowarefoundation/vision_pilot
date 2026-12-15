@@ -564,5 +564,53 @@
             </scope>
             <code-identifier>misra-24-5-2-object-representation</code-identifier>
         </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-6-0-3</rule-id>
+            <query-id>cpp/misra/global-namespace-declarations</query-id>
+            <justification>Shared data types (CameraInfo, CameraStats, Warning, Plan) in
+                modules/common/include/common/types.hpp are declared in the global namespace for historical reasons
+                and are used unqualified by the app, logging, visualization, planning, camera and ROS 2 interface
+                modules and by tests. Each name is declared once, in this header only, so there is no ODR or
+                name-hiding conflict in the global namespace.
+            </justification>
+            <background>Alternatives rejected: moving the types into namespace visionpilot::common changes the
+                public API of about 25 files in other modules and can change name lookup inside namespace logging,
+                which declares its own logging::Plan; a global using-declaration is itself a global-namespace
+                declaration and does not resolve the rule. Planned: move the types into visionpilot::common as a
+                separate cross-module refactor.
+            </background>
+            <scope>The declarations CameraInfo, CameraStats, Warning and Plan in
+                modules/common/include/common/types.hpp only.
+            </scope>
+            <code-identifier>misra-6-0-3-common-types</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-6-7-2</rule-id>
+            <query-id>cpp/misra/global-variable-used</query-id>
+            <justification>Process-wide Rerun recording state (g_mutex, g_rec). Both have internal linkage (unnamed
+                namespace), are constant-initialised (constexpr std::mutex constructor, null std::unique_ptr), so there
+                is no initialisation-order dependency, and every access is made while holding g_mutex. The static API
+                Rerun::init / log_frame / shutdown requires one shared recording stream.
+            </justification>
+            <background>Alternatives rejected: function-local statics violate Rule 6.7.1; passing a recorder object
+                changes the public API used by app/vision_pilot.cpp.
+            </background>
+            <scope>g_mutex and g_rec in modules/logging/src/rerun.cpp only.</scope>
+            <code-identifier>misra-6-7-2-rerun-recorder</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-0-2</rule-id>
+            <query-id>cpp/misra/invariant-condition</query-id>
+            <justification>Tool false positive for a condition that is a single call, optionally negated, to empty()
+                of a cv::Mat function parameter whose content is produced at run time (for example, it depends on a
+                configuration value). Both the true and the false paths are feasible. The reviewer verifies the
+                producer of the cv::Mat for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: removing the check changes control flow. Not covered: cv::Mat objects
+                whose emptiness is fixed at compile time; those require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-0-2-runtime-mat-state</code-identifier>
+        </deviations-entry>
     </deviations>
 </codingstandards>

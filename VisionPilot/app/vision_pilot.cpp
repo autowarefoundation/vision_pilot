@@ -60,8 +60,8 @@ int main()
         rclcpp::init(argc, argv);
         camera_interface = std::make_unique<camera_interface::CameraRos2Interface>( // misra-21-6-1-startup-alloc
             cfg.source.input_camera_topic);
-        vehicle_interface = std::make_unique<vehicle_interface::VehicleRos2Interface>(
-            cfg.vehicle_speed_topic, // misra-21-6-1-startup-alloc
+        vehicle_interface = std::make_unique<vehicle_interface::VehicleRos2Interface>( // misra-21-6-1-startup-alloc
+            cfg.vehicle_speed_topic,
             cfg.vehicle_steering_topic,
             cfg.vehicle_acceleration_topic);
 #else
