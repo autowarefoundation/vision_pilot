@@ -1,0 +1,56 @@
+VERSION ""
+
+NS_ :
+	CM_
+	BA_DEF_
+	BA_
+	VAL_
+
+BS_:
+
+BU_: VISIONPILOT DBW
+
+BO_ 96 BrakeCmd: 8 VISIONPILOT
+ SG_ PCMD : 0|16@1+ (1.52590218966964e-05,0) [0|1] "" DBW
+ SG_ BCMD : 16|1@1+ (1,0) [0|1] "" DBW
+ SG_ EN : 24|1@1+ (1,0) [0|1] "" DBW
+ SG_ CLEAR : 25|1@1+ (1,0) [0|1] "" DBW
+ SG_ COUNT : 56|8@1+ (1,0) [0|255] "" DBW
+
+BO_ 98 ThrottleCmd: 8 VISIONPILOT
+ SG_ PCMD : 0|16@1+ (1.52590218966964e-05,0) [0|1] "" DBW
+ SG_ EN : 24|1@1+ (1,0) [0|1] "" DBW
+ SG_ CLEAR : 25|1@1+ (1,0) [0|1] "" DBW
+ SG_ IGNORE : 26|1@1+ (1,0) [0|1] "" DBW
+ SG_ COUNT : 56|8@1+ (1,0) [0|255] "" DBW
+
+BO_ 100 SteeringCmd: 8 VISIONPILOT
+ SG_ SCMD : 0|16@1- (0.1,0) [-470|470] "deg" DBW
+ SG_ EN : 16|1@1+ (1,0) [0|1] "" DBW
+ SG_ CLEAR : 17|1@1+ (1,0) [0|1] "" DBW
+ SG_ IGNORE : 18|1@1+ (1,0) [0|1] "" DBW
+ SG_ QUIET : 20|1@1+ (1,0) [0|1] "" DBW
+ SG_ SVEL : 24|8@1+ (2,0) [0|500] "deg/s" DBW
+ SG_ COUNT : 56|8@1+ (1,0) [0|255] "" DBW
+
+BO_ 101 SteeringReport: 8 DBW
+ SG_ ANGLE : 0|16@1- (0.1,0) [-3276.8|3276.7] "deg" VISIONPILOT
+ SG_ CMD : 16|16@1- (0.1,0) [-3276.8|3276.7] "deg" VISIONPILOT
+ SG_ SPEED : 32|16@1+ (0.01,0) [0|655.35] "km/h" VISIONPILOT
+ SG_ TORQUE : 48|8@1- (0.0625,0) [-8|7.9375] "Nm" VISIONPILOT
+ SG_ ENABLED : 56|1@1+ (1,0) [0|1] "" VISIONPILOT
+ SG_ OVERRIDE : 57|1@1+ (1,0) [0|1] "" VISIONPILOT
+ SG_ DRIVER : 58|1@1+ (1,0) [0|1] "" VISIONPILOT
+ SG_ FLTWDC : 59|1@1+ (1,0) [0|1] "" VISIONPILOT
+ SG_ FLTBUS1 : 60|1@1+ (1,0) [0|1] "" VISIONPILOT
+ SG_ FLTBUS2 : 61|1@1+ (1,0) [0|1] "" VISIONPILOT
+ SG_ FLTCAL : 62|1@1+ (1,0) [0|1] "" VISIONPILOT
+ SG_ FLTCON : 63|1@1+ (1,0) [0|1] "" VISIONPILOT
+
+CM_ "Lincoln MKZ drive-by-wire message set (Dataspeed DBW layout, as used by Apollo modules/canbus_vehicle/lincoln). All signals little-endian. Used by VisionPilot vehicle_interface/can_interface.cpp and Simulation/CARLA/V4L2_SocketCAN/carla_can_bridge.py.";
+CM_ SG_ 96 PCMD "Brake pedal fraction 0..1. VisionPilot maps 1.0 to 8 m/s^2 deceleration.";
+CM_ SG_ 96 BCMD "Brake-on-off (brake lights): set when PCMD >= 0.001.";
+CM_ SG_ 98 PCMD "Throttle pedal fraction 0..1. VisionPilot maps 1.0 to 4 m/s^2 acceleration.";
+CM_ SG_ 100 SCMD "Steering-wheel angle command, positive = left (Dataspeed). Tyre angle = SCMD / 14.8.";
+CM_ SG_ 100 SVEL "Steering-wheel rate limit, 0 = DBW default.";
+CM_ SG_ 101 SPEED "Vehicle speed.";

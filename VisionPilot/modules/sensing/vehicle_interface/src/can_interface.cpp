@@ -1,14 +1,193 @@
 #include <vehicle_interface/can_interface.hpp>
 
+#include <algorithm>
+#include <cerrno>
+#include <cmath>
+#include <cstddef>
+#include <cstring>
+#include <stdexcept>
+
+#include <linux/can.h>
+#include <linux/can/raw.h>
+#include <net/if.h>
+#include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 namespace vehicle_interface
 {
-    double CanInterface::read()
+    namespace
     {
-        // Placeholder implementation
-        return 0.0;
+        // ── Lincoln MKZ DBW layout (must match config/vehicle.dbc) ───────────────
+        constexpr canid_t BRAKE_CMD_ID{0x060U};
+        constexpr canid_t THROTTLE_CMD_ID{0x062U};
+        constexpr canid_t STEERING_CMD_ID{0x064U};
+        constexpr canid_t STEERING_REPORT_ID{0x065U};
+        constexpr std::uint8_t FRAME_LEN{8U};
+
+        constexpr double STEERING_CMD_MAX_DEG{470.0}; // SteeringCmd.SCMD range
+        constexpr double STEERING_CMD_SCALE{0.1};     // deg per bit
+        constexpr double PEDAL_FULL_SCALE{65535.0};   // PCMD raw at fraction 1.0
+        constexpr double SPEED_SCALE_KPH{0.01};       // SteeringReport.SPEED km/h per bit
+        constexpr double KPH_TO_MPS{1.0 / 3.6};
+        constexpr std::uint8_t ENABLE_BIT{0x01U};     // EN (Brake/Throttle byte 3, Steering byte 2)
+        constexpr std::uint8_t BOO_BIT{0x01U};        // BrakeCmd.BCMD (byte 2)
+        constexpr double BOO_THRESHOLD{1.0e-3};
+
+        // ── Vehicle model (must match carla_can_bridge.py) ────────────────────────
+        constexpr double STEERING_RATIO{14.8};        // steering-wheel angle / tyre angle
+        constexpr double ACCEL_FULL_THROTTLE{4.0};    // m/s² at ThrottleCmd.PCMD = 1.0
+        constexpr double DECEL_FULL_BRAKE{8.0};       // m/s² at BrakeCmd.PCMD = 1.0
+        constexpr double RAD_TO_DEG{57.29577951308232};
+
+        can_frame make_frame(canid_t const id)
+        {
+            can_frame fr{};
+            fr.can_id = id;
+            fr.len = FRAME_LEN;
+            return fr;
+        }
+
+        void put_u16_le(can_frame& fr, std::size_t const offset, std::uint16_t const value)
+        {
+            fr.data[offset] = static_cast<std::uint8_t>(value & 0xFFU);
+            fr.data[offset + 1U] = static_cast<std::uint8_t>((value >> 8U) & 0xFFU);
+        }
+
+        std::uint16_t get_u16_le(can_frame const& fr, std::size_t const offset)
+        {
+            return static_cast<std::uint16_t>(
+                static_cast<std::uint16_t>(fr.data[offset]) |
+                static_cast<std::uint16_t>(static_cast<std::uint16_t>(fr.data[offset + 1U]) << 8U));
+        }
+
+        std::uint16_t pedal_raw(double const fraction)
+        {
+            return static_cast<std::uint16_t>(std::lround(std::clamp(fraction, 0.0, 1.0) * PEDAL_FULL_SCALE));
+        }
+
+        std::uint16_t steering_raw(double const wheel_deg)
+        {
+            const double bounded = std::clamp(wheel_deg, -STEERING_CMD_MAX_DEG, STEERING_CMD_MAX_DEG);
+            const auto raw = static_cast<std::int16_t>(std::lround(bounded / STEERING_CMD_SCALE));
+            return static_cast<std::uint16_t>(raw); // two's complement on the wire
+        }
+
+        double finite_or_zero(double const value)
+        {
+            return std::isfinite(value) ? value : 0.0;
+        }
+
+        void send(int const fd, can_frame const& fr)
+        {
+            // Non-blocking: if the TX queue is full the frame is dropped and the next
+            // planning cycle sends a fresh one (the receiver's watchdog covers gaps).
+            static_cast<void>(::write(fd, &fr, sizeof(fr)));
+        }
+    } // namespace
+
+    CanInterface::CanInterface(const std::string& ifname) : VehicleInterface()
+    {
+        if (ifname.empty() || (ifname.size() >= static_cast<std::size_t>(IFNAMSIZ)))
+        {
+            throw std::runtime_error("CanInterface: invalid interface name \"" + ifname + "\"");
+        }
+
+        fd_ = ::socket(PF_CAN, SOCK_RAW | SOCK_NONBLOCK, CAN_RAW);
+        if (fd_ < 0)
+        {
+            throw std::runtime_error(std::string{"CanInterface: socket: "} + std::strerror(errno));
+        }
+
+        ifreq ifr{};
+        static_cast<void>(ifname.copy(ifr.ifr_name, ifname.size())); // ifr is zeroed: NUL-terminated
+
+        can_filter filter{};
+        filter.can_id = STEERING_REPORT_ID;
+        filter.can_mask = CAN_SFF_MASK | CAN_EFF_FLAG | CAN_RTR_FLAG; // standard data frame 0x065 only
+
+        char const* failed{nullptr};
+        if (::ioctl(fd_, SIOCGIFINDEX, &ifr) != 0)
+        {
+            failed = "ioctl(SIOCGIFINDEX)";
+        }
+        else if (::setsockopt(fd_, SOL_CAN_RAW, CAN_RAW_FILTER, &filter, sizeof(filter)) != 0)
+        {
+            failed = "setsockopt(CAN_RAW_FILTER)";
+        }
+        else
+        {
+            sockaddr_can addr{};
+            addr.can_family = AF_CAN;
+            addr.can_ifindex = ifr.ifr_ifindex;
+            if (::bind(fd_, reinterpret_cast<sockaddr const*>(&addr), sizeof(addr)) != 0)
+            {
+                failed = "bind";
+            }
+        }
+
+        if (failed != nullptr)
+        {
+            const int err = errno;
+            static_cast<void>(::close(fd_));
+            fd_ = -1;
+            throw std::runtime_error(std::string{"CanInterface: "} + failed + " on " + ifname + ": " +
+                                     std::strerror(err));
+        }
     }
 
-    void CanInterface::write(double /* steering */, double /* acceleration */)
+    CanInterface::~CanInterface()
     {
+        if (fd_ >= 0)
+        {
+            static_cast<void>(::close(fd_));
+        }
+    }
+
+    double CanInterface::read()
+    {
+        // Drain the socket without blocking; keep the newest report.
+        can_frame fr{};
+        while (::read(fd_, &fr, sizeof(fr)) == static_cast<ssize_t>(sizeof(fr)))
+        {
+            if ((fr.can_id == STEERING_REPORT_ID) && (fr.len == FRAME_LEN))
+            {
+                speed_mps_ = static_cast<double>(get_u16_le(fr, 4U)) * SPEED_SCALE_KPH * KPH_TO_MPS;
+            }
+        }
+        return speed_mps_;
+    }
+
+    void CanInterface::write(double steering, double acceleration)
+    {
+        // Non-finite planner output is sent as 0 (straight, coast).
+        const double wheel_deg = finite_or_zero(steering) * RAD_TO_DEG * STEERING_RATIO;
+        const double accel = finite_or_zero(acceleration);
+        const double throttle = (accel > 0.0) ? (accel / ACCEL_FULL_THROTTLE) : 0.0;
+        const double brake = (accel < 0.0) ? (-accel / DECEL_FULL_BRAKE) : 0.0;
+
+        can_frame brake_fr{make_frame(BRAKE_CMD_ID)};
+        put_u16_le(brake_fr, 0U, pedal_raw(brake));
+        brake_fr.data[2] = (brake >= BOO_THRESHOLD) ? BOO_BIT : 0U;
+        brake_fr.data[3] = ENABLE_BIT;
+        brake_fr.data[7] = counter_;
+
+        can_frame throttle_fr{make_frame(THROTTLE_CMD_ID)};
+        put_u16_le(throttle_fr, 0U, pedal_raw(throttle));
+        throttle_fr.data[3] = ENABLE_BIT;
+        throttle_fr.data[7] = counter_;
+
+        can_frame steering_fr{make_frame(STEERING_CMD_ID)};
+        put_u16_le(steering_fr, 0U, steering_raw(wheel_deg));
+        steering_fr.data[2] = ENABLE_BIT;
+        steering_fr.data[3] = 0U; // SVEL: DBW default rate
+        steering_fr.data[7] = counter_;
+
+        // SteeringCmd goes last: the receiver applies one control per cycle when it arrives.
+        send(fd_, brake_fr);
+        send(fd_, throttle_fr);
+        send(fd_, steering_fr);
+
+        counter_ = static_cast<std::uint8_t>(counter_ + 1U);
     }
 } // namespace vehicle_interface

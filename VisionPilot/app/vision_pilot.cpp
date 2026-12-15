@@ -77,7 +77,8 @@ int main()
         {
             camera_interface = std::make_unique<camera_interface::V4L2CameraInterface>( // misra-21-6-1-startup-alloc
                 cfg.source.v4l2_device, static_cast<uint32_t>(cfg.source.v4l2_fps));
-            vehicle_interface = std::make_unique<::vehicle_interface::CanInterface>(); // misra-21-6-1-startup-alloc
+            vehicle_interface = std::make_unique<::vehicle_interface::CanInterface>( // misra-21-6-1-startup-alloc
+                std::string{"vcan0"});
         }
 #endif
         if (cfg.webrtc_on)
