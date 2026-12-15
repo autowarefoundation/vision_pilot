@@ -90,12 +90,13 @@ namespace logging
 
         Plan() = default;
 
-        // Build logging::Plan from planner Plan
+        // Build logging::Plan from planner Plan (per frame: steering <= planning::N - 1 = 19 entries,
+        // warnings <= 4 entries; released after Rerun::log_frame()).
         template <typename Warning>
         Plan(double const accel,
              std::vector<double> const& steer,
              std::vector<Warning> const& sourceWarnings) :
-            acceleration{accel}, steering{steer}, warnings{}
+            acceleration{accel}, steering{steer}, warnings{} // misra-21-6-1-cycle-alloc
         {
             static_assert(std::is_enum<Warning>::value, "warnings must be an enum"); // misra-7-0-2-dependent-bool
             warnings.reserve(sourceWarnings.size());
@@ -151,9 +152,10 @@ namespace logging
 
         AutoSpeedOutput() = default;
 
+        // Per frame: <= N_ANCHORS (10752) detections, released after Rerun::log_frame().
         template <typename Source>
         explicit AutoSpeedOutput(Source const& s) :
-            detections{}
+            detections{} // misra-21-6-1-cycle-alloc
         {
             detections.reserve(s.detections.size());
             for (auto const& d : s.detections)

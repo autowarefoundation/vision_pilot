@@ -584,5 +584,33 @@
             </scope>
             <code-identifier>misra-6-0-3-common-types</code-identifier>
         </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-6-7-2</rule-id>
+            <query-id>cpp/misra/global-variable-used</query-id>
+            <justification>Process-wide Rerun recording state (g_mutex, g_rec). Both have internal linkage (unnamed
+                namespace), are constant-initialised (constexpr std::mutex constructor, null std::unique_ptr), so there
+                is no initialisation-order dependency, and every access is made while holding g_mutex. The static API
+                Rerun::init / log_frame / shutdown requires one shared recording stream.
+            </justification>
+            <background>Alternatives rejected: function-local statics violate Rule 6.7.1; passing a recorder object
+                changes the public API used by app/vision_pilot.cpp.
+            </background>
+            <scope>g_mutex and g_rec in modules/logging/src/rerun.cpp only.</scope>
+            <code-identifier>misra-6-7-2-rerun-recorder</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-0-2</rule-id>
+            <query-id>cpp/misra/invariant-condition</query-id>
+            <justification>Tool false positive for a condition that is a single call, optionally negated, to empty()
+                of a cv::Mat function parameter whose content is produced at run time (for example, it depends on a
+                configuration value). Both the true and the false paths are feasible. The reviewer verifies the
+                producer of the cv::Mat for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: removing the check changes control flow. Not covered: cv::Mat objects
+                whose emptiness is fixed at compile time; those require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-0-2-runtime-mat-state</code-identifier>
+        </deviations-entry>
     </deviations>
 </codingstandards>
