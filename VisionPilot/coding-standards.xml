@@ -612,5 +612,44 @@
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-0-0-2-runtime-mat-state</code-identifier>
         </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-7-11-2</rule-id>
+            <query-id>cpp/misra/array-passed-as-function-argument-decay-to-a-pointer</query-id>
+            <justification>Third-party string constants passed to std::string parameters. Applies only where all of
+                the following hold: (1) the array is a constant declared by a third-party ROS 2 package (for example
+                sensor_msgs::image_encodings::BGR8) as a const char array initialised from a string literal; (2) it is
+                passed to a parameter of type const std::string&amp; of a third-party API (for example
+                cv_bridge::toCvCopy). The array-to-pointer conversion occurs in the std::string constructor, which
+                determines the length from the terminating NUL of the string literal, so no bound information is lost.
+                The reviewer verifies conditions (1)-(2) for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: writing the literal (for example "bgr8") at the call site duplicates
+                the library constant and can diverge from it; constructing the std::string from std::begin/std::end
+                of the array adds pointer arithmetic for no benefit. Not covered: project-defined arrays and arrays
+                that are not NUL-terminated string literals; those require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-7-11-2-ros-string-constant</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-0-2</rule-id>
+            <query-id>cpp/misra/invariant-condition</query-id>
+            <justification>Tool false positive for conditions on object state that changes at run time. Applies only
+                where the condition is one of the following: (a) a single read, optionally negated, of a non-const,
+                non-static bool data member that is written by another member function, possibly on another thread,
+                with all accesses synchronised by the same mutex, so both values are reachable at run time; or (b) a
+                single call to joinable() of a std::thread data member that guards a call to join() in a destructor or
+                stop function. In case (b) the check is a defensive precondition check: join() on a non-joinable thread
+                throws std::system_error, which in a destructor (noexcept) results in std::terminate. The reviewer
+                verifies (a) or (b) for each site before marking it.
+            </justification>
+            <background>Alternatives rejected: removing the condition changes control flow; in case (b) it would also
+                make destruction of a default-constructed or never-started object terminate the program. Not covered:
+                conditions on members that are not written after construction, and unsynchronised members; those
+                require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-0-2-runtime-member-state</code-identifier>
+        </deviations-entry>
     </deviations>
 </codingstandards>
