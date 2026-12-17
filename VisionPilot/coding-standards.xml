@@ -669,5 +669,77 @@
             <scope>Any module, at sites marked with this code identifier only.</scope>
             <code-identifier>misra-8-2-5-socket-address</code-identifier>
         </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-1-1</rule-id>
+            <query-id>cpp/misra/unnecessary-write-to-local-object</query-id>
+            <justification>Tool false positive for a write to a local object, other than its initialisation, whose
+                value is observed later. Applies only where the reviewer has verified all of the following: (1) the
+                reported write is an assignment or compound assignment to a local object or to a member or element of
+                it, or an increment or decrement of a local scalar; (2) on at least one path after the write, the
+                written value is read before any further write to the same object, member or element, by one or more
+                of: return of the object or of an enclosing object (including by copy, move or copy elision); use as an
+                argument or in an initialiser; use in an expression; the next read-modify-write of the same object,
+                including on a later loop iteration; a read on an error path (for example, to build an exception
+                message); (3) on every other path the object goes out of scope or is not written again without such a
+                read in between. The query does not treat return of an enclosing aggregate, reads on a later loop
+                iteration, or reads on error paths as observing the write. Initialisations are covered by
+                misra-0-1-1-observed-object.
+            </justification>
+            <background>Alternatives rejected: building the object in a single initialiser changes the evaluation
+                order of the expressions that produce the member values and therefore which error is reported first
+                (logic change); removing the write or the object removes behaviour (for example, a line number in an
+                error message). Not covered: writes that are overwritten or that go out of scope on every path without
+                being read; those require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-1-1-observed-write</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-0-0-2</rule-id>
+            <query-id>cpp/misra/invariant-condition</query-id>
+            <justification>Tool false positive for conditions whose value depends on input known only at run time.
+                Applies only where every operand of the condition that is not a compile-time constant is derived
+                from one or more of: (1) data read from a file, stream, device, sensor or network at run time;
+                (2) command-line arguments (argc / argv); (3) environment variables; (4) the result of a file system or
+                operating-system query (for example std::filesystem::exists, is_regular_file, std::getenv), whether
+                called directly or through a local wrapper function whose result depends only on that query; (5) the
+                result of a standard library search, comparison or size function (for example
+                std::basic_string::find, compare, empty, size) applied to data from (1)-(4); (6) a value parsed or
+                converted from data from (1)-(5). Both outcomes are therefore reachable for some input, and CodeQL
+                evaluates the condition as constant only because it does not model that input. The reviewer verifies
+                for each site that every non-constant operand meets (1)-(6).
+            </justification>
+            <background>Alternatives rejected: removing the condition changes control flow and removes input
+                validation or input-dependent behaviour; rewriting the condition in another form is not provably
+                reported differently. Not covered: conditions whose operands are all compile-time constants or values
+                set only by the program itself; those require a code fix. Stream, capture and member state are covered
+                by the more specific misra-0-0-2-runtime-io-state, misra-0-0-2-runtime-mat-state and
+                misra-0-0-2-runtime-member-state.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-0-0-2-runtime-input</code-identifier>
+        </deviations-entry>
+        <deviations-entry>
+            <rule-id>RULE-6-0-3</rule-id>
+            <query-id>cpp/misra/global-namespace-declarations</query-id>
+            <justification>Legacy public API declared in the global namespace, pending a planned move into a project
+                namespace. Applies only where the reviewer has verified all of the following: (1) the declaration is
+                a type, enumeration or function that is part of a module's public header, or the definition in that
+                module's source file of a function declared there; (2) the name is used unqualified by code in other
+                modules or in the application, so moving it changes the public API of those modules; (3) the name is
+                declared in the global namespace only in that one header (a namespaced entity with the same name, for
+                example visionpilot::common::find_config, does not conflict), so there is no ODR violation or
+                name hiding; (4) moving the module's declarations into namespace visionpilot::&lt;module&gt; is
+                planned as a separate refactor, after which the marks are removed.
+            </justification>
+            <background>Alternatives rejected: moving the declarations into a namespace in the same change as other
+                MISRA fixes mixes an API change with mechanical fixes and changes every caller; a global
+                using-declaration or namespace alias is itself a global-namespace declaration and does not resolve
+                the rule. Not covered: new code, declarations without a planned move, and names declared in the
+                global namespace by more than one header; those require a code fix.
+            </background>
+            <scope>Any module, at sites marked with this code identifier only.</scope>
+            <code-identifier>misra-6-0-3-legacy-global-api</code-identifier>
+        </deviations-entry>
     </deviations>
 </codingstandards>

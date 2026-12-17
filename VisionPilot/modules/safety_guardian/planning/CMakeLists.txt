@@ -33,7 +33,7 @@ add_library(planning
         src/planning.cpp
         src/longitudinal_planning.cpp
         src/lateral_planning.cpp
-
+        src/config.cpp
 )
 
 target_include_directories(planning
@@ -60,6 +60,7 @@ target_compile_definitions(planning
 target_link_libraries(planning
         PUBLIC
         common
+        config
         Eigen3::Eigen
         cppad_lib
         PRIVATE

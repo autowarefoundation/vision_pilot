@@ -6,6 +6,7 @@ find_package(Threads REQUIRED)
 add_library(logging
         src/logger.cpp
         src/rerun.cpp
+        src/config.cpp
 )
 
 target_include_directories(logging
@@ -15,6 +16,7 @@ target_include_directories(logging
 
 target_link_libraries(logging
         PUBLIC
+        config
         opencv_core
         Threads::Threads)
 

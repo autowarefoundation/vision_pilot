@@ -1,7 +1,7 @@
 #include <cmath>
 #include <algorithm>
 #include <planning/planning.hpp>
-#include <planning/config.hpp>
+#include <planning/constants.hpp>
 
 namespace planning
 {

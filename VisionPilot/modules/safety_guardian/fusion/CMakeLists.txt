@@ -5,6 +5,7 @@ find_package(OpenCV REQUIRED COMPONENTS core)
 add_library(fusion
     src/longitudinal_fusion.cpp
     src/lateral_fusion.cpp
+    src/config.cpp
 )
 
 target_include_directories(fusion
@@ -14,6 +15,7 @@ target_include_directories(fusion
 
 target_link_libraries(fusion
     PUBLIC
+        config
         models          # AutoDriveOutput, AutoSpeedOutput, Detection in public API
         opencv_core     # cv::Mat in public header
     PRIVATE

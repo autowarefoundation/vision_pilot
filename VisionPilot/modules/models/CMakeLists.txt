@@ -7,6 +7,7 @@ add_library(models
     src/auto_steer.cpp
     src/auto_speed.cpp
     src/inference.cpp
+    src/config.cpp
 )
 
 target_include_directories(models
@@ -18,6 +19,7 @@ target_include_directories(models
 target_link_libraries(models
     PUBLIC
         common
+        config
         engine
         fusion
         logging

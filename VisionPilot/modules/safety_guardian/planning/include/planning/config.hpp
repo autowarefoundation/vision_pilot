@@ -1,17 +1,19 @@
 #ifndef VISIONPILOT_PLANNING_CONFIG_HPP
 #define VISIONPILOT_PLANNING_CONFIG_HPP
 
-#include <cstddef>
+#include <config/config.hpp>
 
 namespace planning
 {
-    // Spatial step size matching the spatial Lateral MPC horizon step (meters)
-    inline constexpr double DS = 0.5;
+    // Planning settings, read once from the configuration at start-up.
+    struct Config
+    {
+        double speed_limit = 0.0; // [m/s]
+        double L = 0.0;           // front axle to CoG [m]
 
-    // 50Hz control period — used by planning.cpp
-    inline constexpr double dt = 0.05;
+        // Reads speed_limit and L; both are required (throws std::runtime_error when missing).
+        static Config init(const visionpilot::config::Config& cfg);
+    };
+} // namespace planning
 
-    inline constexpr std::size_t N{20};
-} // namespace visionpilot::models
-
-#endif //VISIONPILOT_PLANNING_CONFIG_HPP
+#endif // VISIONPILOT_PLANNING_CONFIG_HPP

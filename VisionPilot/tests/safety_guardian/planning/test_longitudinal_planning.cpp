@@ -2,7 +2,7 @@
 #include <iostream>
 #include <vector>
 #include <string>
-#include <planning/config.hpp>
+#include <planning/constants.hpp>
 #include <planning/longitudinal_planning.hpp>
 
 using namespace planning;

@@ -2,6 +2,7 @@ cmake_minimum_required(VERSION 3.22.1)
 
 add_library(engine
     src/onnx_engine.cpp
+    src/config.cpp
 )
 
 target_include_directories(engine
@@ -11,6 +12,7 @@ target_include_directories(engine
 
 target_link_libraries(engine
     PUBLIC
+        config
         logging
         onnxruntime::onnxruntime
 )

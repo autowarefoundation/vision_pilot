@@ -3,9 +3,11 @@
 
 #include <fusion/lateral_fusion.hpp>
 #include <fusion/longitudinal_fusion.hpp>
+#include <fusion/config.hpp>
 #include <models/auto_drive.hpp>
 #include <models/auto_steer.hpp>
 #include <models/auto_speed.hpp>
+#include <models/config.hpp>
 #include <opencv2/core.hpp>
 
 #include <cstdint>
@@ -20,14 +22,6 @@ namespace visionpilot::engine
 
 namespace visionpilot::models
 {
-    // Read once from the configuration at start-up.
-    struct Config // misra-21-6-1-startup-alloc
-    {
-        std::string precision = "fp32"; // misra-21-6-1-startup-alloc
-        bool fusion_debug = false;
-        float cte_bias_m = 0.0f; // camera mounting offset [m] — subtracted from raw CTE before filter
-    };
-
     struct LatencyStats
     {
         double pre{0}, ad{0}, as{0}, asp{0}, wall{0};
@@ -57,7 +51,7 @@ namespace visionpilot::models
     class InferencePipeline
     {
     public:
-        InferencePipeline(const engine::OnnxEngine& engine, const Config& cfg);
+        InferencePipeline(const engine::OnnxEngine& engine, const Config& cfg, const fusion::Config& fusion_cfg);
 
         // nullopt until two frames collected (AutoDrive needs t-1 and t).
         // warped  : BEV 1024×512 image → AutoDrive only.

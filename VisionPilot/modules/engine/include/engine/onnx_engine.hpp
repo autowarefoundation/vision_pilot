@@ -5,27 +5,11 @@
 #include <cstdint>
 #include <memory>
 #include <string>
+#include <engine/config.hpp>
 #include <logging/logger.hpp>
 
 namespace visionpilot::engine
 {
-    // Configuration that governs how the engine creates sessions.
-    // One EngineConfig instance is typically shared across all models in main().
-    // codeql::misra_deviation_next_line(misra-21-6-1-startup-alloc)
-    struct Config
-    {
-        // Execution provider: "cpu" | "cuda" | "tensorrt"
-        std::string provider = "cpu"; // misra-21-6-1-startup-alloc
-
-        // Used only when provider == "tensorrt"
-        std::string precision = "fp32"; // "fp32" | "fp16"  misra-21-6-1-startup-alloc
-        std::string cache_dir = "/tmp/visionpilot_trt_cache"; // misra-21-6-1-startup-alloc
-        double workspace_gb = 1.0;
-
-        // GPU device index (cuda and tensorrt)
-        std::int32_t device_id = 0;
-    };
-
     // OnnxEngine owns the ORT environment and carries execution-provider config.
     // Models call create_session() once in their constructor and hold the returned
     // session for the lifetime of the model object.

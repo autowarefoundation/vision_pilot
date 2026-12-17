@@ -5,20 +5,25 @@
 #include <thread>
 #include <cstdlib>
 
-#include <config/vision_pilot_config.hpp>
+#include <config/config.hpp>
 #include <common/utils.hpp>
 #include <engine/onnx_engine.hpp>
+#include <vehicle_interface/config.hpp>
 #include <vehicle_interface/vehicle_interface.hpp>
 #include <vehicle_interface/can_interface.hpp>
+#include <visualization/config.hpp>
 #include <visualization/local_display.hpp>
 #include <visualization/webrtc_stream.hpp>
 #include <image_preprocessing/image_preprocessor.hpp>
+#include <logging/config.hpp>
 #include <logging/logger.hpp>
 #include <logging/rerun.hpp>
 #include <models/inference.hpp>
+#include <planning/config.hpp>
 #include <planning/planning.hpp>
 #include <visualization/debug_display.hpp>
 
+#include <camera_interface/config.hpp>
 #include <camera_interface/v4l2_camera_interface.hpp>
 #include <camera_interface/file_interface.hpp>
 #include <vehicle_interface/file_interface.hpp>
@@ -36,6 +41,8 @@
 
 namespace ve = visionpilot::engine;
 namespace vm = visionpilot::models;
+namespace vf = visionpilot::fusion;
+namespace vc = visionpilot::config;
 
 #if ENABLE_ROS2_INTERFACE
 int main(int argc, char** argv)
@@ -45,12 +52,20 @@ int main()
 {
     try
     {
-        Config cfg;
-        try { cfg = load_vision_pilot_config(); }
-        catch (const std::exception& e)
+        // Load all settings first, before any device or ONNX session is created.
+        const vc::Config cfg = vc::Config::load();
+        const vc::SourceMode source_mode = cfg.source_mode();
+        const ve::Config engine_cfg = ve::Config::init(cfg);
+        const vm::Config models_cfg = vm::Config::init(cfg);
+        const vf::Config fusion_cfg = vf::Config::init(cfg);
+        const planning::Config planning_cfg = planning::Config::init(cfg);
+        const camera_interface::Config camera_cfg = camera_interface::Config::init(cfg);
+        const vehicle_interface::Config vehicle_cfg = vehicle_interface::Config::init(cfg);
+        const visualization::Config visualization_cfg = visualization::Config::init(cfg);
+        const logging::Config logging_cfg = logging::Config::init(cfg);
+        for (const std::string& key : cfg.unused_keys())
         {
-            logging::error("Config: {}", e.what());
-            return 1;
+            logging::warn("Config: unused key '{}' (check spelling)", key);
         }
 
         std::unique_ptr<camera_interface::CameraInterface> camera_interface;
@@ -59,59 +74,59 @@ int main()
 #if ENABLE_ROS2_INTERFACE
         rclcpp::init(argc, argv);
         camera_interface = std::make_unique<camera_interface::CameraRos2Interface>( // misra-21-6-1-startup-alloc
-            cfg.source.input_camera_topic);
+            camera_cfg.input_camera_topic);
         vehicle_interface = std::make_unique<vehicle_interface::VehicleRos2Interface>( // misra-21-6-1-startup-alloc
-            cfg.vehicle_speed_topic,
-            cfg.vehicle_steering_topic,
-            cfg.vehicle_acceleration_topic);
+            vehicle_cfg.speed_topic,
+            vehicle_cfg.steering_topic,
+            vehicle_cfg.acceleration_topic);
 #else
-        if (cfg.source.mode == SourceMode::Video)
+        if (source_mode == vc::SourceMode::Video)
         {
             camera_interface = std::make_unique<camera_interface::FileInterface>( // misra-21-6-1-startup-alloc
-                cfg.source.input_video,
-                cfg.source.video_loop, cfg.source.video_realtime); // misra-7-0-1-make-unique-bool-fwd
+                camera_cfg.input_video,
+                camera_cfg.video_loop, camera_cfg.video_realtime); // misra-7-0-1-make-unique-bool-fwd
             vehicle_interface = std::make_unique<vehicle_interface::FileInterface>( // misra-21-6-1-startup-alloc
-                cfg.source.input_vehicle_speed, cfg.source.video_loop); // misra-7-0-1-make-unique-bool-fwd
+                vehicle_cfg.input_vehicle_speed, vehicle_cfg.video_loop); // misra-7-0-1-make-unique-bool-fwd
         }
         else
         {
             camera_interface = std::make_unique<camera_interface::V4L2CameraInterface>( // misra-21-6-1-startup-alloc
-                cfg.source.v4l2_device, static_cast<uint32_t>(cfg.source.v4l2_fps));
+                camera_cfg.v4l2_device, static_cast<uint32_t>(camera_cfg.v4l2_fps));
             vehicle_interface = std::make_unique<::vehicle_interface::CanInterface>( // misra-21-6-1-startup-alloc
                 std::string{"vcan0"});
         }
 #endif
-        if (cfg.webrtc_on)
+        if (visualization_cfg.webrtc_on)
         {
             visual_interface = std::make_unique<visualization::WebRTCStreamer>(); // misra-21-6-1-startup-alloc
             if (!static_cast<visualization::WebRTCStreamer*>(visual_interface.get())->init(
-                static_cast<uint16_t>(cfg.webrtc_port)))
+                static_cast<uint16_t>(visualization_cfg.webrtc_port)))
             {
-                logging::error("WebRTC init failed on port {}", cfg.webrtc_port);
+                logging::error("WebRTC init failed on port {}", visualization_cfg.webrtc_port);
                 return 1;
             }
         }
         else
         {
 #if BUILD_TESTING
-            if (cfg.debug_on)
+            if (visualization_cfg.debug_on)
             {
                 visual_interface = std::make_unique<visualization::DebugDisplay>(
-                    cfg.visualization_on); // misra-21-6-1-startup-alloc
+                    visualization_cfg.visualization_on); // misra-21-6-1-startup-alloc
             }
             else
 #endif
             {
                 visual_interface = std::make_unique<visualization::LocalDisplay>( // misra-21-6-1-startup-alloc
-                    cfg.visualization_on); // misra-7-0-1-make-unique-bool-fwd
+                    visualization_cfg.visualization_on); // misra-7-0-1-make-unique-bool-fwd
             }
         }
 
         image_preprocessing::ImagePreprocessor preprocessor;
-        ve::OnnxEngine engine(cfg.engine);
-        vm::InferencePipeline pipeline(engine, cfg.inference);
-        planning::Planner planner(cfg.speed_limit, cfg.L);
-        if (cfg.rrd_on) logging::Rerun::init(cfg.rrd_log);
+        ve::OnnxEngine engine(engine_cfg);
+        vm::InferencePipeline pipeline(engine, models_cfg, fusion_cfg);
+        planning::Planner planner(planning_cfg.speed_limit, planning_cfg.L);
+        if (logging_cfg.rrd_on) logging::Rerun::init(logging_cfg.rrd_log);
 
         // ── Initialize camera interface ───────────────────────────────────────────
 
@@ -133,7 +148,7 @@ int main()
             frame = camera_interface->get_latest_frame();
             if (frame.empty())
             {
-                if ((cfg.source.mode == SourceMode::Video) && !cfg.source.video_loop) { break; }
+                if ((source_mode == vc::SourceMode::Video) && !camera_cfg.video_loop) { break; }
                 std::this_thread::sleep_for(std::chrono::milliseconds(5));
                 continue;
             }
@@ -162,7 +177,7 @@ int main()
                 // closer than D_MAX. cipo_raw_found alone must not gate the planner.
                 static constexpr double D_MAX = 150.0;
                 const bool has_cipo = r->cipo.valid && (r->cipo.distance_m < D_MAX);
-                const double cipo_v = has_cipo ? r->cipo.velocity_ms : cfg.speed_limit;
+                const double cipo_v = has_cipo ? r->cipo.velocity_ms : planning_cfg.speed_limit;
                 const double cipo_dist = static_cast<double>(r->cipo.distance_m);
 
                 const double raw_cte = r->lateral.path_valid
@@ -189,9 +204,9 @@ int main()
                 vehicle_interface->write(plan.steering.empty() ? 0.0 : plan.steering[1], plan.acceleration);
 
                 cv::Mat viz; // output visualization image (empty when viz is off)
-                if (cfg.visualization_on)
+                if (visualization_cfg.visualization_on)
                 {
-                    if (!visual_interface->visualize(resized, *r, plan, ego_v, pipeline.H_resized(), cfg.speed_limit))
+                    if (!visual_interface->visualize(resized, *r, plan, ego_v, pipeline.H_resized(), planning_cfg.speed_limit))
                     {
                         logging::error("Visualization failed!");
                         return 1;
@@ -200,7 +215,7 @@ int main()
                 }
 
                 // Submit all required logging params to single logger func
-                if (cfg.rrd_on)
+                if (logging_cfg.rrd_on)
                 {
                     logging::Rerun::log_frame(r->frame_id, frame, warped, resized,
                                               logging::InferenceResult{*r},
@@ -210,7 +225,7 @@ int main()
             }
         }
 
-        if (cfg.rrd_on)
+        if (logging_cfg.rrd_on)
         {
             logging::Rerun::shutdown(); // flush & close .rrd
         }

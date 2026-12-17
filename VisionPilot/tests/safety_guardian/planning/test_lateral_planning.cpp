@@ -3,7 +3,7 @@
 #include <vector>
 #include <cmath>
 #include <string>
-#include <planning/config.hpp>
+#include <planning/constants.hpp>
 #include <planning/longitudinal_planning.hpp>
 #include <planning/mpc.hpp>
 #include <opencv2/opencv.hpp>
