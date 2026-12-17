@@ -14,7 +14,7 @@ namespace visionpilot::engine
     // codeql::misra_deviation_next_line(misra-21-6-1-startup-alloc)
     struct Config
     {
-        // Execution provider: "cpu" | "cuda" | "tensorrt"
+        // Execution provider: "cpu" | "cuda" | "tensorrt" | "tenstorrent"
         std::string provider = "cpu"; // misra-21-6-1-startup-alloc
 
         // Used only when provider == "tensorrt"
@@ -24,6 +24,13 @@ namespace visionpilot::engine
 
         // GPU device index (cuda and tensorrt)
         std::int32_t device_id = 0;
+
+        // Used only when provider == "tenstorrent" (tt serve changh95/vision_pilot-p150
+        // or VisionPilot/backends/tenstorrent)
+        std::string tt_url = "http://127.0.0.1:20000"; // misra-21-6-1-startup-alloc
+        std::int32_t tt_timeout_ms = 5000;
+        std::string tt_stream_id = "visionpilot"; // misra-21-6-1-startup-alloc
+        std::string tt_image_format = "jpeg"; // "jpeg" | "png"  misra-21-6-1-startup-alloc
     };
 
     // OnnxEngine owns the ORT environment and carries execution-provider config.

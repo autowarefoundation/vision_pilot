@@ -1,6 +1,7 @@
 #ifndef VISIONPILOT_INFERENCE_HPP
 #define VISIONPILOT_INFERENCE_HPP
 
+#include <engine/tenstorrent_client.hpp>
 #include <fusion/lateral_fusion.hpp>
 #include <fusion/longitudinal_fusion.hpp>
 #include <models/auto_drive.hpp>
@@ -91,9 +92,11 @@ namespace visionpilot::models
     private:
         cv::Mat H_resized_;
         cv::Mat H_world2resized_;
-        AutoDrive auto_drive_;
-        AutoSteer auto_steer_;
-        AutoSpeed auto_speed_;
+        std::optional<AutoDrive> auto_drive_;
+        std::optional<AutoSteer> auto_steer_;
+        std::optional<AutoSpeed> auto_speed_;
+        std::optional<engine::TenstorrentClient> tt_client_;
+        bool tt_stream_reset_ = true;
         fusion::LongitudinalFusion long_fusion_;
         fusion::LateralFusion lat_fusion_;
         LatencyStats stats_;

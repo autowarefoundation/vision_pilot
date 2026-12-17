@@ -119,6 +119,11 @@ Config load_vision_pilot_config()
     cfg.engine.device_id    = parse_int(optional(kv, "engine.device_id", "0"), "engine.device_id");
     cfg.engine.cache_dir    = expand_home(optional(kv, "engine.cache_dir", "/tmp/visionpilot_trt_cache"));
     cfg.engine.workspace_gb = parse_double(optional(kv, "engine.workspace_gb", "1.0"), "engine.workspace_gb");
+    cfg.engine.tt_url       = optional(kv, "engine.tt_url", "http://127.0.0.1:20000");
+    cfg.engine.tt_timeout_ms =
+        parse_int(optional(kv, "engine.tt_timeout_ms", "5000"), "engine.tt_timeout_ms");
+    cfg.engine.tt_stream_id = optional(kv, "engine.tt_stream_id", "visionpilot");
+    cfg.engine.tt_image_format = optional(kv, "engine.tt_image_format", "jpeg");
 
     cfg.inference.precision    = optional(kv, "model.precision",    "fp32");
     cfg.inference.fusion_debug = parse_bool(optional(kv, "fusion.debug", "false"), "fusion.debug");

@@ -112,6 +112,7 @@ VisionPilot uses ONNX Runtime to run the AI models. The GitHub releases of ONNX 
 | 1. CPU | You have no NVIDIA GPU, or you use arm64. | [Microsoft.ML.OnnxRuntime](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime) 1.32.0 | `cpu` |
 | 2. GPU | You have an NVIDIA GPU on x64. | [Microsoft.ML.OnnxRuntime.Gpu.Linux](https://www.nuget.org/packages/Microsoft.ML.OnnxRuntime.Gpu.Linux) 1.32.0, CUDA 13 | `cuda` or `tensorrt` |
 | 3. ROS 2 | You build with `rosdep` in a ROS 2 environment. | `onnxruntime_vendor`, CPU only | `cpu` |
+| 4. Tenstorrent | You have a Tenstorrent Blackhole p150 accelerator ([setup guide](VisionPilot/backends/tenstorrent/README.md)). | CPU build (models run on Blackhole) | `tenstorrent` |
 
 <details>
 <summary><b>Route 1: CPU</b> (no NVIDIA GPU, x64 or arm64)</summary>
