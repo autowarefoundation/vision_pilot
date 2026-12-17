@@ -30,6 +30,7 @@ add_library(visualization
         ../common/include/common/types.hpp
         src/visual_interface.cpp
         src/local_display.cpp
+        src/config.cpp
 #        src/debug_draw.cpp
         ${VIS_SOURCES}
 )
@@ -72,6 +73,7 @@ target_link_libraries(visualization
         PUBLIC
         ${OpenCV_LIBRARIES}
         Threads::Threads
+        config
         models
         common
 )

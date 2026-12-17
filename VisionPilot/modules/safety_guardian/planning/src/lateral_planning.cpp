@@ -1,4 +1,4 @@
-#include <planning/config.hpp>
+#include <planning/constants.hpp>
 #include <planning/lateral_planning.hpp>
 #include <cppad/cppad.hpp>
 #include <cppad/ipopt/solve.hpp>

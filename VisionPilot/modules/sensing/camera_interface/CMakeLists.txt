@@ -8,6 +8,7 @@ find_package(OpenCV REQUIRED COMPONENTS core videoio)
 add_library(camera_interface
         src/v4l2_camera_interface.cpp
         src/file_interface.cpp
+        src/config.cpp
 )
 
 # Set C++ standard
@@ -25,6 +26,7 @@ target_include_directories(camera_interface
 # Link OpenCV libraries
 target_link_libraries(camera_interface
         PUBLIC
+        common
         config
         logging
         opencv_core

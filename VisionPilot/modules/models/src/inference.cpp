@@ -115,18 +115,19 @@ namespace visionpilot::models
 
     void LatencyStats::reset() { *this = {}; }
 
-    InferencePipeline::InferencePipeline(const engine::OnnxEngine& engine, const Config& cfg)
+    InferencePipeline::InferencePipeline(const engine::OnnxEngine& engine, const Config& cfg,
+                                         const fusion::Config& fusion_cfg)
         : auto_drive_(engine, find_model("autodrive_" + cfg.precision + ".onnx"))
           , auto_steer_(engine, find_model("autosteer_" + cfg.precision + ".onnx"))
           , auto_speed_(engine, find_model("autospeed_" + cfg.precision + ".onnx"))
     {
         fusion::LongitudinalFusion::Config lc;
-        lc.debug = cfg.fusion_debug;
+        lc.debug = fusion_cfg.debug;
         long_fusion_ = fusion::LongitudinalFusion{lc};
 
         fusion::LateralFusion::Config latc;
-        latc.debug = cfg.fusion_debug;
-        latc.cte_bias_m = cfg.cte_bias_m;
+        latc.debug = fusion_cfg.debug;
+        latc.cte_bias_m = fusion_cfg.cte_bias_m;
         lat_fusion_ = fusion::LateralFusion{latc};
     }
 
