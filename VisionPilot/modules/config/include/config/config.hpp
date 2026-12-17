@@ -23,10 +23,10 @@ namespace visionpilot::config
     class Config
     {
     public:
-        // Loads vision_pilot.conf, then vision_pilot_ros2.conf (ROS 2 builds),
+        // Loads file_name (default vision_pilot.conf), then vision_pilot_ros2.conf (ROS 2 builds),
         // then vision_pilot_test.conf (source.mode = video); later files override earlier ones.
         // Throws std::runtime_error on a missing file or invalid content.
-        static Config load(const std::string& file_name = "vision_pilot.conf");
+        static Config load(const std::string& file_name = "vision_pilot.conf"); // misra-21-6-1-startup-alloc
 
         // Parses key=value text without overlays. Intended for unit tests.
         static Config from_string(const std::string& text);
