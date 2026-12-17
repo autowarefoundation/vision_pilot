@@ -25,8 +25,7 @@ namespace logging
     namespace
     {
         std::mutex g_mutex; // misra-6-7-2-rerun-recorder
-        std::unique_ptr<rerun::RecordingStream> g_rec; // misra-6-7-2-re
-        // un-recorder
+        std::unique_ptr<rerun::RecordingStream> g_rec; // misra-6-7-2-rerun-recorder
 
         // AutoSteer / AutoSpeed run on 1024×512 cropped frame.
         constexpr std::int32_t NET_W = 1024;
