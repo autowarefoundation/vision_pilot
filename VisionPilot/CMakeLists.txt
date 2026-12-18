@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22.1)
 
-project(VisionPilot VERSION 1.0 LANGUAGES CXX)
+project(VisionPilot VERSION 1.3 LANGUAGES CXX)
 
 # An unset build type is not a neutral default: CMake then passes no -O flag at
 # all, so the binary is built -O0. That is what shipped, and it cost real
