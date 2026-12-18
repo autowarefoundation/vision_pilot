@@ -14,6 +14,7 @@ namespace vehicle_interface
         Config c; // misra-0-1-1-observed-object
         c.input_vehicle_speed = cfg.get_string("source.input_vehicle_speed", c.input_vehicle_speed);
         c.video_loop = cfg.get_bool("source.video_loop", c.video_loop);
+        c.can_interface = cfg.get_string("source.can_interface", c.can_interface);
         c.speed_topic = cfg.get_string("vehicle_speed_topic", c.speed_topic);
         c.steering_topic = cfg.get_string("vehicle_steering_topic", c.steering_topic);
         c.acceleration_topic = cfg.get_string("vehicle_acceleration_topic", c.acceleration_topic);
