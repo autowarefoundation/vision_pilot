@@ -14,6 +14,9 @@ namespace vehicle_interface
         std::string input_vehicle_speed;
         bool video_loop = false;
 
+        // source.mode = v4l2
+        std::string can_interface = "vcan0"; // misra-21-6-1-startup-alloc
+
         // source.mode = ros2
         std::string speed_topic = "/vehicle/speed"; // misra-21-6-1-startup-alloc
         std::string steering_topic = "/vehicle/steering_cmd"; // misra-21-6-1-startup-alloc
