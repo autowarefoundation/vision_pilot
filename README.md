@@ -555,7 +555,7 @@ Go to VisionPilot build directory and run the VisionPilot
   ./VisionPilot
 ```
 
-[![Watch the Video](/Media/Vision_Pilot_CARLA.jpg)](https://drive.google.com/file/d/1DCtXkKnhGTcU-YRiBCTTbCYkixUw8FZW/view?usp=sharing)
+[![Watch the Video](/Media/Vision_Pilot_CARLA.jpg)](https://drive.google.com/file/d/1OkGYpB-zLN2oX1XATrCIuRdDRkkKm_8w/view?usp=drive_link)
 
 ## Running Vision Pilot with your own camera
 
