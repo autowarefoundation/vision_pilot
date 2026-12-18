@@ -439,9 +439,9 @@ Input directory can be modified in the source by using `run.sh` script switch
 
 ## Running Vision Pilot in a Simulator
 
-We support the CARLA Simulator version 0.9.16 for closed-loop testing of Vision Pilot in a virtual environment
+We support the CARLA Simulator version 1.0 for closed-loop testing of Vision Pilot in a virtual environment
 
-CARLA 0.9.16 with Unreal Engine 4: https://carla.readthedocs.io/en/latest/
+CARLA 1.0 with Unreal Engine 5: https://carla.org/
 
 ### How to Install CARLA Simulator
 
@@ -458,19 +458,24 @@ Change the file path below to where CARLA is downloaded and run. Make sure to ch
 specific directory path.
 
 ```sh
-  docker run -it --rm \
-  --runtime=nvidia \                        # Use NVIDIA runtime for GPU access
-  --net=host \                              # Use the host's network stack (helps with networking/performance)
-  --env=DISPLAY=$DISPLAY \                  # Pass the host's DISPLAY environment variable (for GUI forwarding)
-  --env=NVIDIA_VISIBLE_DEVICES=all \        # Expose all GPUs to the container
-  --env=NVIDIA_DRIVER_CAPABILITIES=all \    # Enable all driver capabilities (graphics, compute, etc.)
-  --volume="/tmp/.X11-unix:/tmp/.X11-unix:rw" \ # Mount X11 UNIX socket to enable GUI apps to display
-  --volume="$HOME/Downloads/carla/CARLA_0.9.16/:/home/carla/host-carla" \ 
-                                            # CHANGE AS NEEDED: Mount your local CARLA folder into the container
-  --workdir="/home/carla/host-carla" \      # Set the working directory to the mounted CARLA folder
-  carlasim/carla:0.9.16 \                   # Use the official CARLA Docker image, version 0.9.16
-  bash CarlaUE4.sh -nosound                 # Run the CARLA startup script with -nosound flag
+docker run -it --rm \
+  --gpus all \
+  --net=host \
+  --user=$(id -u):$(id -g) \
+  --group-add video \
+  --env DISPLAY=$DISPLAY \
+  --env NVIDIA_DRIVER_CAPABILITIES=all \
+  --env NVIDIA_VISIBLE_DEVICES=all \
+  --volume /tmp/.X11-unix:/tmp/.X11-unix:rw \
+  carlasim/carla:1.0 bash CarlaUnreal.sh \
+  -nosound \
+  -quality-level=Low
 ```
+
+Note: VisionPilot tested with CARLA Town04_Opt
+
+<details>
+<summary><b>Option 1 - run with ROS 2 native interface</b></summary>
 
 To run with ROS 2 native interface, add `--ros2` at the end
 
@@ -487,6 +492,28 @@ and also `vision_pilot_ros2.conf` set `source.input_camera_topic`
 ```bash
   source.input_camera_topic = /carla/hero/main_cam/image
 ```
+</details>
+<details>
+<summary><b>Option 2 - run with V4l2 and SocketCAN interface</b></summary>
+
+#### Update VisionPilot config
+
+Update `vision_pilot.conf` set `source.mode`
+
+```bash
+ source.mode = v4l2 
+```
+
+To run with V4l2 and SocketCAN interface install download and install [cannelloni](https://github.com/mguentner/cannelloni) SocketCAN over Ethernet tunnel library. Install `python-can` and `cantools` python packages on the host running CARLA simulator. Go to  `Simulation/CARLA/V4L2_SocketCAN/carla` directory on the host running CARLA simulator and run 
+```bash
+./run.sh -h <VISION_PILOT_HOST_IP>
+```
+and on the host running VisionPilot in the `Simulation/CARLA/V4L2_SocketCAN/client` directory run 
+
+```bash
+./run.sh -h <CARLA_HOST_IP>
+```
+</details>
 
 #### Build VisionPilot
 
