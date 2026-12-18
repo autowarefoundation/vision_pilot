@@ -144,10 +144,10 @@ set(CPACK_DEBIAN_PACKAGE_DEPENDS
 
 if(GPU)
     set(APPEND CPACK_DEBIAN_PACKAGE_DEPENDS
-        "cuda-toolkit-13-3,
+        "cuda-toolkit-13-5,
         libcudnn9-cuda-13,
-        libcublas-13-3,
-        cuda-cudart-13-3,
+        libcublas-13-5,
+        cuda-cudart-13-5,
         libnvinfer10,
         libnvinfer-plugin10,
         libnvonnxparsers10,
