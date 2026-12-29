@@ -19,6 +19,10 @@ if(ONNXRUNTIME_ROOT)
     # replaces the ONNX Runtime from ONNXRUNTIME_ROOT, and VisionPilot stops at
     # start with "version `VERS_<x.y.z>' not found".
     target_link_options(VisionPilot PRIVATE "LINKER:--disable-new-dtags")
+elseif(ONNXRUNTIME_SYSTEM)
+    set_target_properties(VisionPilot PROPERTIES
+            INSTALL_RPATH "/usr/lib64"
+    )
 endif()
 
 add_dependencies(VisionPilot generate_config)

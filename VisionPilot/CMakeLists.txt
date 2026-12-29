@@ -70,18 +70,40 @@ add_custom_target(generate_config ALL
 
 # ONNX Runtime: pass -DONNXRUNTIME_ROOT=<path>, for example for a GPU build.
 # Without it, the CPU build from the onnxruntime_vendor ROS package is used.
-if(ONNXRUNTIME_ROOT)
+option(ONNXRUNTIME_SYSTEM
+       "Use the system-installed ONNX Runtime RPM"
+       OFF)
+
+if(ONNXRUNTIME_ROOT AND ONNXRUNTIME_SYSTEM)
+    message(FATAL_ERROR
+            "ONNXRUNTIME_ROOT and ONNXRUNTIME_SYSTEM cannot both be set")
+elseif(ONNXRUNTIME_ROOT)
     get_filename_component(ONNXRUNTIME_ROOT "${ONNXRUNTIME_ROOT}" ABSOLUTE BASE_DIR "${CMAKE_BINARY_DIR}")
     add_library(onnxruntime::onnxruntime SHARED IMPORTED)
     set_target_properties(onnxruntime::onnxruntime PROPERTIES
             IMPORTED_LOCATION ${ONNXRUNTIME_ROOT}/lib/libonnxruntime.so
             INTERFACE_INCLUDE_DIRECTORIES ${ONNXRUNTIME_ROOT}/include
     )
+elseif(ONNXRUNTIME_SYSTEM)
+    find_library(ONNXRUNTIME_LIBRARY
+            NAMES onnxruntime
+            PATHS /usr/lib64
+            REQUIRED)
+    find_path(ONNXRUNTIME_INCLUDE_DIR
+            NAMES onnxruntime_cxx_api.h
+            PATHS /usr/include/onnxruntime
+            REQUIRED)
+    add_library(onnxruntime::onnxruntime SHARED IMPORTED)
+    set_target_properties(onnxruntime::onnxruntime PROPERTIES
+            IMPORTED_LOCATION ${ONNXRUNTIME_LIBRARY}
+            INTERFACE_INCLUDE_DIRECTORIES ${ONNXRUNTIME_INCLUDE_DIR}
+    )
 else()
     find_package(onnxruntime_vendor QUIET)
     if(NOT onnxruntime_vendor_FOUND)
         message(FATAL_ERROR
             "ONNX Runtime not found. Pass -DONNXRUNTIME_ROOT=<path/to/onnxruntime>, "
+            "-DONNXRUNTIME_SYSTEM=ON, "
             "or build in a ROS 2 environment that has the onnxruntime_vendor package.")
     endif()
     message(STATUS "ONNX Runtime: CPU build from onnxruntime_vendor (${onnxruntime_vendor_DIR})")
