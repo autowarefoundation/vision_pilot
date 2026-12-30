@@ -29,10 +29,12 @@ namespace planning
                                              const Eigen::VectorXd& kappa_schedule);
 
     private:
-        // Ipopt options for the MPC solve, built once at construction. max_cpu_time: strict 15 ms budget.
+        // Ipopt options for the MPC solve, built once at construction.
+        // max_iter bounds the solve. Do not use max_cpu_time for this: Ipopt compares it with the CPU time of the
+        // whole process, so busy inference threads use up the budget and the solve stops before it converges.
         // codeql::misra_deviation_next_line(misra-21-6-1-startup-alloc)
         std::string options_{
-            "Integer print_level 0\nSparse true forward\nSparse true reverse\nNumeric max_cpu_time 0.015\n"
+            "Integer print_level 0\nSparse true forward\nSparse true reverse\nInteger max_iter 30\n"
         };
     };
 } // namespace visionpilot::models
