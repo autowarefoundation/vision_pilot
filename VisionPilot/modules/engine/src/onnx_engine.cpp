@@ -6,6 +6,7 @@
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <unordered_map>
 #include <vector>
 
 namespace visionpilot::engine
@@ -20,6 +21,10 @@ namespace visionpilot::engine
             logging::info("[OnnxEngine] provider={}  device={}  precision={}  workspace={:.1}GB  cache={}",
                           cfg_.provider.c_str(), cfg_.device_id, cfg_.precision.c_str(),
                           cfg_.workspace_gb, cfg_.cache_dir.c_str());
+        else if (cfg_.provider == "qnn")
+            logging::info("[OnnxEngine] provider={}  backend={}  soc_model={}  htp_performance_mode={}",
+                          cfg_.provider.c_str(), cfg_.qnn_backend_path.c_str(),
+                          cfg_.qnn_soc_model.c_str(), cfg_.qnn_htp_performance_mode.c_str());
         else
             logging::info("[OnnxEngine] provider={}", cfg_.provider.c_str());
     }
@@ -42,9 +47,13 @@ namespace visionpilot::engine
         {
             return create_tensorrt_session(model_path, cache_prefix);
         }
+        if (cfg_.provider == "qnn")
+        {
+            return create_qnn_session(model_path);
+        }
         throw std::runtime_error(
             "[OnnxEngine] Unknown provider '" + cfg_.provider +
-            "'. Valid: cpu | cuda | tensorrt");
+            "'. Valid: cpu | cuda | tensorrt | qnn");
     }
 
     // ─── CPU ─────────────────────────────────────────────────────────────────────
@@ -155,5 +164,28 @@ namespace visionpilot::engine
                       full_prefix.c_str(), model_path.c_str());
 
         return std::make_unique<Ort::Session>(env_, model_path.c_str(), opts); // misra-21-6-1-startup-alloc
+    }
+
+    // ─── QNN ─────────────────────────────────────────────────────────────────────
+
+    std::unique_ptr<Ort::Session> OnnxEngine::create_qnn_session(
+        const std::string& model_path) const
+    {
+        const std::unordered_map<std::string, std::string> qnn_options = {
+            {"backend_path", cfg_.qnn_backend_path},
+            {"soc_model", cfg_.qnn_soc_model},
+            {"htp_performance_mode", cfg_.qnn_htp_performance_mode},
+        };
+
+        Ort::SessionOptions options;
+        static_cast<void>(
+            options.AppendExecutionProvider("QNN", qnn_options));
+
+        logging::info(
+            "[OnnxEngine] Creating QNN session → {}",
+            model_path.c_str());
+
+        return std::make_unique<Ort::Session>(
+            env_, model_path.c_str(), options);
     }
 } // namespace visionpilot::engine

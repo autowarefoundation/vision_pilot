@@ -13,6 +13,7 @@
 #include <future>
 #include <utility>
 #include <vector>
+#include <stdexcept>
 
 namespace visionpilot::models
 {
@@ -77,37 +78,69 @@ namespace visionpilot::models
             return out;
         }
 
-        std::string find_model(const std::string& filename)
+        std::string find_model(
+            const std::string& filename,
+            const std::string& model_dir)
         {
             // Start-up only: called from the InferencePipeline constructor.
-            const std::string local = "modules/models/weights/" + filename; // misra-0-1-1-observed-object
+            const std::string configured =
+                model_dir + "/" + filename; // misra-0-1-1-observed-object
             const std::string system = "/usr/share/visionpilot/modules/models/weights/" + filename; // misra-0-1-1-observed-object
 
-            if (std::filesystem::exists(local)) // misra-21-6-1-startup-alloc
+            if (std::filesystem::exists(configured)) // misra-21-6-1-startup-alloc
             {
-                return local;
+                return configured;
             }
             if (std::filesystem::exists(system)) // misra-21-6-1-startup-alloc
             {
                 return system;
             }
-
-            throw std::runtime_error("Config file not found: " + filename);
+            throw std::runtime_error("Model file not found: " + filename);
         }
+
+        std::string find_combined_model(const std::string& model_dir)
+        {
+            constexpr char kCombinedModelName[] = "visionpilot_combined_int8.onnx";
+            const std::filesystem::path configured =
+                std::filesystem::path(model_dir) / kCombinedModelName;
+            const std::filesystem::path installed =
+                std::filesystem::path(
+                    "/usr/share/visionpilot/modules/models/weights") /
+                kCombinedModelName;
+
+            if (std::filesystem::exists(configured))
+                return configured.string();
+            if (std::filesystem::exists(installed))
+                return installed.string();
+
+            throw std::runtime_error(
+                "Combined model file not found in configured or installed model directories: "
+                + configured.string() + "; " + installed.string());
+        }
+
     } // namespace
 
-    void LatencyStats::update(double pre_, double ad_, double as_, double asp_, double wall_)
+    void LatencyStats::update(double pre_, double ad_, double as_, double asp_, double wall_,
+                              bool combined_)
     {
         pre = pre_;
         ad = ad_;
         as = as_;
         asp = asp_;
         wall = wall_;
+        combined = combined_;
     }
 
     void LatencyStats::print() const
     {
         const double total = pre + wall;
+        if (combined)
+        {
+            logging::info("Latency  pre={:.1} ms  combined={:.1} ms  wall={:.1} ms  "
+                    "{:.0} fps",
+                    pre, ad, wall, total > 0 ? 1000.0 / total : 0.0);
+            return;
+        }
         logging::info("Latency  pre={:.1} ms  AD={:.1} ms  AS={:.1} ms  ASp={:.1} ms  "
                 "parallel={:.1} ms  wall={:.1} ms  {.0} fps",
                 pre, ad, as, asp, wall, total, (total > 0.0) ? (1000.0 / total) : 0.0);
@@ -115,12 +148,45 @@ namespace visionpilot::models
 
     void LatencyStats::reset() { *this = {}; }
 
-    InferencePipeline::InferencePipeline(const engine::OnnxEngine& engine, const Config& cfg,
-                                         const fusion::Config& fusion_cfg)
-        : auto_drive_(engine, find_model("autodrive_" + cfg.precision + ".onnx"))
-          , auto_steer_(engine, find_model("autosteer_" + cfg.precision + ".onnx"))
-          , auto_speed_(engine, find_model("autospeed_" + cfg.precision + ".onnx"))
+    InferencePipeline::InferencePipeline(
+        const engine::OnnxEngine& engine,
+        const Config& cfg,
+        const fusion::Config& fusion_cfg)
     {
+        combined_mode_ = (cfg.model_mode == "combined");
+
+        if (cfg.model_mode == "individual")
+        {
+            auto_drive_ = std::make_unique<AutoDrive>(
+                engine,
+                find_model(
+                    "autodrive_" + cfg.precision + ".onnx",
+                    engine.config().model_dir));
+
+            auto_steer_ = std::make_unique<AutoSteer>(
+                engine,
+                find_model(
+                    "autosteer_" + cfg.precision + ".onnx",
+                    engine.config().model_dir));
+
+            auto_speed_ = std::make_unique<AutoSpeed>(
+                engine,
+                find_model(
+                    "autospeed_" + cfg.precision + ".onnx",
+                    engine.config().model_dir));
+        }
+        else if (cfg.model_mode == "combined")
+        {
+            combined_model_ = std::make_unique<CombinedModel>(
+                engine,
+                find_combined_model(engine.config().model_dir));
+        }
+        else
+        {
+            throw std::runtime_error(
+                "Invalid model.mode; use individual or combined");
+        }
+
         fusion::LongitudinalFusion::Config lc;
         lc.debug = fusion_cfg.debug;
         long_fusion_ = fusion::LongitudinalFusion{lc};
@@ -195,51 +261,59 @@ namespace visionpilot::models
         const double ms_pre = Ms(Clock::now() - t0).count();
 
         auto t_wall = Clock::now();
-        // std::async shared state: fixed size per call, released by get() below.
-        auto f_drive = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
-        {
-            auto t = Clock::now();
-            auto r = auto_drive_.infer(prev_imn.data(), curr_imn.data());
-            return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
-        });
-        auto f_steer = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
-        {
-            auto t = Clock::now();
-            auto r = auto_steer_.infer(curr_01_as.data());
-            return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
-        });
-        auto f_speed = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
-        {
-            auto t = Clock::now();
-            auto r = auto_speed_.infer(curr_01_asp.data());
-            return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
-        });
-
-        auto drive = f_drive.get();
-        auto steer = f_steer.get();
-        auto speed = f_speed.get();
-        const AutoDriveOutput& res_drive = drive.first;
-        const AutoSteerOutput& res_steer = steer.first;
-        const AutoSpeedOutput& res_speed = speed.first;
-        const double ms_drive = drive.second;
-        const double ms_steer = steer.second;
-        const double ms_speed = speed.second;
-        const double ms_wall = Ms(Clock::now() - t_wall).count();
-
         InferenceFrameResult out;
         out.frame_id = frame_count_;
-        out.wall_ms = ms_wall;
         out.pre_ms = ms_pre;
-        out.ad_ms = ms_drive;
-        out.as_ms = ms_steer;
-        out.asp_ms = ms_speed;
-        out.auto_drive = res_drive;
-        out.auto_steer = res_steer;
-        out.auto_speed = res_speed;
-        out.cipo = long_fusion_.update(res_drive, res_speed, warped);
-        out.lateral = lat_fusion_.update(res_steer, res_drive);
 
-        stats_.update(ms_pre, ms_drive, ms_steer, ms_speed, ms_wall);
+        if (combined_mode_)
+        {
+            const CombinedOutput result = combined_model_->infer(
+                prev_imn.data(), curr_imn.data(), curr_01_as.data());
+
+            out.ad_ms = result.run_ms;
+            out.auto_drive = result.drive;
+            out.auto_steer = result.steer;
+            out.auto_speed = result.speed;
+        }
+        else
+        {
+            // std::async shared state: fixed size per call, released by get() below.
+            auto f_drive = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
+            {
+                auto t = Clock::now();
+                auto r = auto_drive_->infer(prev_imn.data(), curr_imn.data());
+                return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
+            });
+            auto f_steer = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
+            {
+                auto t = Clock::now();
+                auto r = auto_steer_->infer(curr_01_as.data());
+                return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
+            });
+            auto f_speed = std::async(std::launch::async, [&] // misra-21-6-1-cycle-alloc
+            {
+                auto t = Clock::now();
+                auto r = auto_speed_->infer(curr_01_asp.data());
+                return std::make_pair(std::move(r), Ms(Clock::now() - t).count());
+            });
+
+            auto drive = f_drive.get();
+            auto steer = f_steer.get();
+            auto speed = f_speed.get();
+            out.ad_ms = drive.second;
+            out.as_ms = steer.second;
+            out.asp_ms = speed.second;
+            out.auto_drive = drive.first;
+            out.auto_steer = steer.first;
+            out.auto_speed = speed.first;
+        }
+
+        const double ms_wall = Ms(Clock::now() - t_wall).count();
+        out.wall_ms = ms_wall;
+        out.cipo = long_fusion_.update(out.auto_drive, out.auto_speed, warped);
+        out.lateral = lat_fusion_.update(out.auto_steer, out.auto_drive);
+
+        stats_.update(ms_pre, out.ad_ms, out.as_ms, out.asp_ms, ms_wall, combined_mode_);
         return out;
     }
 
